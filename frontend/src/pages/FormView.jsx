@@ -199,7 +199,7 @@ export default function FormView({ slugProp, hostMode = false }) {
 
   return (
     <>
-      <FormRenderer form={form} onSubmit={(data) => api.submitForm(slug, data, cookieConsent === true ? withMetaCookies(clickIds) : clickIds)} />
+      <FormRenderer form={form} onSubmit={(data, spam) => api.submitForm(slug, data, cookieConsent === true ? withMetaCookies(clickIds) : clickIds, { ...spam, startToken: form.startToken })} />
       <GtmSuppressedNotice form={form} />
       {cookieConsent === 'pending' && (
         <CookieBanner form={form} onAccept={handleAccept} onDecline={handleDecline} />

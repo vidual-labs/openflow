@@ -174,7 +174,7 @@ completion.
   replaced with earlier answers (escaped). A missing answer renders as empty.
 
 ### OF-7 · Spam protection
-**Repo:** OpenFlow · **Status:** partial (in-memory per-IP rate limit only; `TRUST_PROXY` fixed in 0.41.0) · **Effort:** M · **Depends on:** —
+**Repo:** OpenFlow · **Status:** mostly done in 0.51.0 (honeypot, signed start token + 3 s minimum, fake-contact checks, choice validation; hits held as spam and releasable instead of rejected). Open: Turnstile, file-upload checks, per-form rate cap, a `spam` analytics count · **Effort:** M · **Depends on:** —
 **Why:** bot submissions pollute lodgely, trigger real calon bookings and
 send false conversions to Google/Meta. The rate limiter alone doesn't stop
 distributed bots.
@@ -183,6 +183,14 @@ distributed bots.
 - A hidden honeypot field and a minimum time-to-complete (default 3 s since
   first view) are applied to every form. Hits are rejected with a generic
   error and counted in analytics as `spam`.
+- *0.51.0 note:* a hit is stored with `status = 'spam'` and held (no
+  integrations, no calon, not in the default lodgely pull) rather than
+  rejected, so a false positive costs a click, not a lead. Choice answers
+  outside the configured options are held the same way instead of a 400
+  (options can change while a visitor has the form open). A released lead
+  keeps its original `created_at`, so lodgely's newest-first pull only sees it
+  if it lies inside the pull's overlap window — OF-2's cursor should key on
+  release time for such rows.
 - Optional Cloudflare Turnstile per form (site key + secret, secret
   write-only). It is verified server-side before calon booking or storage,
   and documented as a third-party call that needs a privacy-policy mention.

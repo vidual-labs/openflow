@@ -122,6 +122,7 @@ export const api = {
   getSubmissionFilters: (formId) => request(`/submissions/${formId}/filters`),
   getSubmissionIntegrations: (formId, submissionId) => request(`/submissions/${formId}/${submissionId}/integrations`),
   deleteSubmission: (formId, submissionId) => request(`/submissions/${formId}/${submissionId}`, { method: 'DELETE' }),
+  releaseSubmission: (formId, submissionId) => request(`/submissions/${formId}/${submissionId}/release`, { method: 'POST' }),
   exportSubmissions: (formId, filters = {}) => {
     const query = submissionQuery(filters);
     return `${BASE}/submissions/${formId}/export${query ? `?${query}` : ''}`;
@@ -179,5 +180,10 @@ export const api = {
   restoreBackup: (backup) => request('/admin/restore', { method: 'POST', body: JSON.stringify(backup) }),
 
   getPublicForm: (slug) => request(`/public/form/${slug}`),
-  submitForm: (slug, data, tracking) => request(`/public/form/${slug}/submit`, { method: 'POST', body: JSON.stringify({ data, tracking }) }),
+  // `spam` = { startToken, hp }: the spam filter's start token (from the form
+  // load) and the honeypot input's value (FormRenderer.jsx).
+  submitForm: (slug, data, tracking, spam = {}) => request(`/public/form/${slug}/submit`, {
+    method: 'POST',
+    body: JSON.stringify({ data, tracking, startToken: spam.startToken, hp: spam.hp }),
+  }),
 };

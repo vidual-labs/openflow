@@ -74,12 +74,12 @@ OpenFlow automatically pushes events to the Google Tag Manager dataLayer:
 | `openflow_step` | Each step change | `formId`, `stepIndex`, `stepId` |
 | `openflow_submit` | Form submitted | `formId`, `formTitle`, `eventId` (the submission id, for Meta Pixel deduplication) |
 
-Set the container ID per form under **GTM / GDPR → GTM Container ID** (it must look like `GTM-XXXXXXX`). Only **admins** can set or change it; other users see it read-only and can only remove it.
+Set the container ID per form under **GTM, GDPR & Spam → GTM Container ID** (it must look like `GTM-XXXXXXX`). Only **admins** can set or change it; other users see it read-only and can only remove it.
 
 Browsers signed in to OpenFlow never load a form's GTM container — the form shows a small notice instead — because the container is third-party script running on OpenFlow's own address. **Test tracking in a private window.** See [Tracking scripts and your admin session](production.md#tracking-scripts-and-your-admin-session).
 
 ### 🍪 Cookie consent banner
 
-Optionally, a consent banner can be shown **before** the GTM container is loaded — GTM only fires once the visitor accepts, and the choice is remembered in their browser so the banner doesn't reappear. Enable it under **GTM / GDPR → Cookie / Tracking Consent Banner**; the message and both button labels are editable. A GTM container ID must be set first.
+Optionally, a consent banner can be shown **before** the GTM container is loaded — GTM only fires once the visitor accepts, and the choice is remembered in their browser so the banner doesn't reappear. Enable it under **GTM, GDPR & Spam → Cookie / Tracking Consent Banner**; the message and both button labels are editable. A GTM container ID must be set first.
 
 The same consent gates the UTM parameters (`utm_source`, `utm_medium`, `utm_campaign`, `utm_term`, `utm_content`; stored with the response and shown on the Responses page) and the ad click IDs that the [Google Ads](integrations/README.md#-google-ads-server-side-conversion) (`gclid`/`gbraid`/`wbraid`) and [Meta Conversions API](integrations/README.md#-meta-conversions-api) (`fbclid`, `_fbp`/`_fbc` cookies) integrations rely on.

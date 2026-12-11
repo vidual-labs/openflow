@@ -60,6 +60,7 @@ Environment variables (in `.env` or docker-compose):
 | `SMTP_REQUIRE_TLS` | `true` | ✉️ Refuse to send codes over an unencrypted connection. Set `false` only for a relay on a trusted local network |
 | `SMTP_USER` / `SMTP_PASS` | *(unset)* | ✉️ SMTP credentials |
 | `SMTP_FROM` | `SMTP_USER` if it is an address | ✉️ Sender, e.g. `OpenFlow <no-reply@example.com>` (required when `SMTP_USER` isn't an address) |
+| `OPENFLOW_SPAM_FILTER` | *(on)* | 🛡️ `off` switches the spam filter off for every form (each form also has its own switch in the editor). Responses then go straight through, as before 0.51 |
 | `OPENFLOW_2FA_DISABLED` | *(unset)* | 🚨 Emergency switch: accounts with two-factor login sign in with their password only (e.g. while SMTP is broken). Logged as a warning at every boot; remove it again afterwards |
 | `BCRYPT_ROUNDS` | `12` | 🔑 bcrypt cost for password hashes (10–14). Lower it only on very slow hardware; older hashes are upgraded on the next login |
 | `ADMIN_EMAIL` | `admin@openflow.local` | 👤 Admin email |

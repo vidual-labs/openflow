@@ -286,6 +286,17 @@ function initDb() {
     console.log('Migration: added checks column to integration_deliveries');
   }
 
+  // Migrate: spam filter (0.51, ROADMAP OF-7). 'ok' | 'spam'; a 'spam'
+  // submission is held — not forwarded to integrations or calon — until the
+  // operator releases it. Every existing row is 'ok'.
+  try {
+    db.prepare('SELECT status FROM submissions LIMIT 1').get();
+  } catch {
+    db.exec("ALTER TABLE submissions ADD COLUMN status TEXT NOT NULL DEFAULT 'ok'");
+    console.log('Migration: added status column to submissions');
+  }
+  db.exec('CREATE INDEX IF NOT EXISTS idx_submissions_form_status ON submissions(form_id, status, created_at)');
+
   // Migrate: add subdomain column to forms (existing DBs).
   // SQLite can't add a column with a UNIQUE constraint inline, so we add the
   // column nullable and enforce uniqueness with a partial unique index.

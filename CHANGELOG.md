@@ -2,6 +2,36 @@
 
 All notable changes to OpenFlow are documented in this file.
 
+## [0.51.0] - 2026-12-11
+
+### Added
+- **Spam protection.** Every form now checks each response for bots and fake
+  contact details, on the server and without any third-party service:
+  a hidden trap field (honeypot), a signed start token that proves the form
+  page was loaded (bots posting straight to the API have none), a 3-second
+  minimum fill time, ~11,000 throwaway e-mail domains (bundled CC0 list),
+  placeholder addresses (`test@…`, `example.com`) and provider typos
+  (`gmail.con`), made-up phone numbers (`0123456789`, `0000000`), placeholder
+  names (`asdf`, `Max Mustermann`), links/HTML in names and answers, and
+  choice answers the form never offered.
+- **Responses → Spam.** A flagged response is held, not deleted and not
+  rejected: it is stored, listed under a new **Spam** tab with the reasons, and
+  **not** sent to integrations (webhooks, e-mail, Sheets, Google Ads, Meta),
+  calon or the lodgely pull. The visitor sees the normal thank-you screen.
+  **Not spam** releases it: it moves to Responses and is delivered and booked
+  right then (audit-logged). The dashboard shows "+n spam" next to the counts.
+- Per-form settings in the editor's **GTM, GDPR & Spam** tab (switch off,
+  accept throwaway addresses) and an `OPENFLOW_SPAM_FILTER=off` switch for the
+  whole install.
+
+### Changed
+- `GET /api/submissions/:formId`, its CSV export and the form list's
+  `submission_count` count real responses only; `?status=spam|all` shows held
+  ones. Each row carries `status`, the list body `spamCount`, the form list
+  `spam_count`. Existing responses are all `ok`.
+- `GET /api/public/form/:slug` returns a `startToken`, which the form pages
+  send back on submit together with the honeypot value.
+
 ## [0.50.0] - 2026-11-26
 
 ### Added

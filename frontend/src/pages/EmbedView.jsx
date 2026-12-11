@@ -162,8 +162,8 @@ export default function EmbedView() {
   // Tell the embedding page about the submission, with its id as eventId, so
   // a Meta Pixel there can fire its Lead with the same eventID and Meta
   // deduplicates it against the Conversions API event.
-  async function handleSubmit(data) {
-    const result = await api.submitForm(slug, data, cookieConsent === true ? withMetaCookies(clickIds) : clickIds);
+  async function handleSubmit(data, spam) {
+    const result = await api.submitForm(slug, data, cookieConsent === true ? withMetaCookies(clickIds) : clickIds, { ...spam, startToken: form.startToken });
     window.parent.postMessage({ type: 'openflow-submit', formId: form.id, eventId: result?.id }, '*');
     return result;
   }

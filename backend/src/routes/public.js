@@ -7,6 +7,8 @@ const { flattenFields } = require('../utils/steps');
 const { visibleSteps } = require('../utils/conditions');
 const logger = require('../utils/logger');
 const { sessionFromCookie } = require('../middleware/auth');
+const { issueStartToken, verifyStartToken } = require('../models/formStartToken');
+const { assessSubmission, spamFilterEnabled } = require('../utils/spamCheck');
 
 const router = Router();
 
@@ -63,6 +65,9 @@ router.get('/form/:slug', (req, res) => {
     form.gtm_id = '';
     form.gtmSuppressed = true;
   }
+  // The spam filter's proof that a submission came through a form page, and
+  // when that page was loaded (models/formStartToken.js). Sent back on submit.
+  form.startToken = issueStartToken(form.id);
   res.json({ form });
 });
 
@@ -230,6 +235,42 @@ router.post('/form/:slug/submit', asyncHandler(async (req, res) => {
 
   const id = uuid();
 
+  // Spam filter (utils/spamCheck.js): bot signals and fake contact data. A hit
+  // is stored with status 'spam' and held — no calon booking, no integration
+  // delivery — until the operator releases it in the admin UI. The respondent
+  // (or bot) gets the same answer as for a real submission, so it learns
+  // nothing about which check it tripped.
+  const spamResult = spamFilterEnabled(endScreen)
+    ? assessSubmission({
+      steps,
+      data,
+      honeypot: req.body.hp,
+      token: verifyStartToken(form.id, req.body.startToken),
+      settings: endScreen.spam || {},
+    })
+    : { spam: false, reasons: [] };
+
+  const metadata = {
+    ip,
+    userAgent: req.headers['user-agent'],
+    referer: req.headers.referer || '',
+    submittedAt: new Date().toISOString(),
+  };
+
+  // Whitelist the ad click IDs and UTM parameters the client may have
+  // captured from the landing URL (see FormView/EmbedView, clickIds.js) —
+  // never spread arbitrary client-supplied JSON into stored metadata.
+  Object.assign(metadata, sanitizeTracking(req.body.tracking));
+
+  if (spamResult.spam) {
+    metadata.spam = { reasons: spamResult.reasons, flaggedAt: metadata.submittedAt };
+    db.prepare("INSERT INTO submissions (id, form_id, data, metadata, status) VALUES (?, ?, ?, ?, 'spam')").run(
+      id, form.id, JSON.stringify(data), JSON.stringify(metadata)
+    );
+    logger.info('submission_flagged_spam', { formId: form.id, submissionId: id, reasons: spamResult.reasons });
+    return res.status(201).json({ ok: true, id });
+  }
+
   // A calon-connected Date & Timeslot answer is booked into calon *before* the
   // submission is stored, so a slot that is no longer free goes straight back to
   // the respondent instead of producing a lead with a booking that never happened.
@@ -246,18 +287,6 @@ router.post('/form/:slug/submit', asyncHandler(async (req, res) => {
       fieldId,
     });
   }
-
-  const metadata = {
-    ip,
-    userAgent: req.headers['user-agent'],
-    referer: req.headers.referer || '',
-    submittedAt: new Date().toISOString(),
-  };
-
-  // Whitelist the ad click IDs and UTM parameters the client may have
-  // captured from the landing URL (see FormView/EmbedView, clickIds.js) —
-  // never spread arbitrary client-supplied JSON into stored metadata.
-  Object.assign(metadata, sanitizeTracking(req.body.tracking));
 
   if (Object.keys(booking.bookings).length > 0) {
     metadata.calonBookings = booking.bookings;

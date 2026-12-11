@@ -108,6 +108,18 @@ So: open forms that have GTM, and test tracking, in a private window, and
 close form tabs before signing in. The complete fix — serving the admin
 app from its own hostname — is not part of OpenFlow yet.
 
+## Spam filter
+
+Public submissions pass a first-party spam filter (`utils/spamCheck.js`,
+details in [features](features.md#spam-protection)). Hits are stored with
+`status = 'spam'` and held: no integration delivery, no calon booking, not in
+the default list/export/lodgely pull, until an operator releases them. The
+start token is an HMAC signed with a subkey of `ENCRYPTION_KEY` — rotating
+that key only flags forms that were open at that moment. The per-IP rate limit
+(10 submissions/min) stays as the first line; distributed bots are what the
+filter is for. Every flag is logged as `submission_flagged_spam` (form id and
+reason codes only, no answers). Emergency switch: `OPENFLOW_SPAM_FILTER=off`.
+
 ## Single-instance architecture
 
 OpenFlow's rate limiter (`models/rateLimit.js`) and scheduled-backup job

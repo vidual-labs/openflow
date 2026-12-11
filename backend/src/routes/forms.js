@@ -55,7 +55,8 @@ router.get('/', (req, res) => {
   const db = getDb();
   const forms = db.prepare(`
     SELECT id, title, slug, published, created_at, updated_at,
-      (SELECT COUNT(*) FROM submissions WHERE form_id = forms.id) as submission_count
+      (SELECT COUNT(*) FROM submissions WHERE form_id = forms.id AND status = 'ok') as submission_count,
+      (SELECT COUNT(*) FROM submissions WHERE form_id = forms.id AND status = 'spam') as spam_count
     FROM forms WHERE user_id = ? ORDER BY updated_at DESC
   `).all(req.userId);
   res.json({ forms });

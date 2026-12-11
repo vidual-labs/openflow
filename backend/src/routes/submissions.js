@@ -5,6 +5,8 @@ const { flattenFields } = require('../utils/steps');
 const { formatValue } = require('../utils/formatValue');
 const { TRACKING_EXPORT_KEYS, GOOGLE_CLICK_KEYS, trackingFromMetadata } = require('../utils/tracking');
 const { deleteDeliveriesForSubmission } = require('../models/deliveryQueue');
+const { logAuditEvent } = require('../models/auditLog');
+const logger = require('../utils/logger');
 
 const router = Router();
 
@@ -12,14 +14,20 @@ router.use(authMiddleware);
 
 // Optional response filters (?utm_source=…&utm_medium=…&utm_campaign=…&google_ads_click=yes|no),
 // shared by the list and the CSV export. A UTM filter of NONE matches
-// responses that carry no value for it. Without any filter the queries — and
-// the list's response shape the lodgely connector reads — are unchanged.
+// responses that carry no value for it. Without any filter the list's response
+// shape the lodgely connector reads is unchanged.
+//
+// ?status=spam lists the submissions the spam filter held, ?status=all both;
+// the default is the real ones only — so the lodgely pull, the CSV export and
+// the admin list never show held spam unless asked to.
 const FILTER_UTM_KEYS = ['utm_source', 'utm_medium', 'utm_campaign'];
 const NONE = '__none__';
 
 function submissionFilters(query) {
   const clauses = [];
   const params = [];
+  if (query.status === 'spam') clauses.push("status = 'spam'");
+  else if (query.status !== 'all') clauses.push("status = 'ok'");
   for (const key of FILTER_UTM_KEYS) {
     const value = query[key];
     if (typeof value !== 'string' || value === '') continue;
@@ -94,7 +102,11 @@ router.get('/:formId', (req, res) => {
     s.metadata = JSON.parse(s.metadata);
   });
 
-  res.json({ submissions, total, page, limit });
+  // How many submissions the spam filter is holding, for the admin's Spam tab.
+  const spamCount = db.prepare("SELECT COUNT(*) AS count FROM submissions WHERE form_id = ? AND status = 'spam'")
+    .get(req.params.formId).count;
+
+  res.json({ submissions, total, page, limit, spamCount });
 });
 
 // The distinct UTM values of a form's responses, for the response filters.
@@ -195,6 +207,54 @@ router.get('/:formId/:submissionId/integrations', (req, res) => {
     })),
   }));
   res.json({ deliveries });
+});
+
+// Release a submission the spam filter held: it becomes a normal submission
+// and gets everything it skipped — its calon bookings (queued for the
+// background sweep, models/calonBooking.js#deferredBookings) and its
+// integration deliveries. Session only (the auth middleware already refuses
+// every non-GET API-token request).
+router.post('/:formId/:submissionId/release', (req, res) => {
+  const db = getDb();
+  const form = db.prepare('SELECT id, title, steps FROM forms WHERE id = ? AND user_id = ?').get(req.params.formId, req.userId);
+  if (!form) return res.status(404).json({ error: 'Form not found' });
+  const submission = db.prepare('SELECT id, data, metadata, status FROM submissions WHERE id = ? AND form_id = ?')
+    .get(req.params.submissionId, form.id);
+  if (!submission) return res.status(404).json({ error: 'Submission not found' });
+  if (submission.status !== 'spam') return res.status(409).json({ error: 'This submission is not held as spam', code: 'not_spam' });
+
+  const data = parseJson(submission.data || '{}', {});
+  const metadata = parseJson(submission.metadata || '{}', {});
+  const steps = parseJson(form.steps || '[]', []);
+  metadata.spam = { ...(metadata.spam || {}), releasedAt: new Date().toISOString() };
+
+  const { deferredBookings } = require('../models/calonBooking');
+  const bookings = deferredBookings(steps, data);
+  if (Object.keys(bookings).length > 0) {
+    metadata.calonBookings = bookings;
+    metadata.calonPending = true;
+  }
+
+  // Only the request that flips the status goes on to deliver, so a double
+  // click can't send the lead twice.
+  const flipped = db.prepare("UPDATE submissions SET status = 'ok', metadata = ? WHERE id = ? AND status = 'spam'")
+    .run(JSON.stringify(metadata), submission.id).changes;
+  if (flipped === 0) return res.status(409).json({ error: 'This submission is not held as spam', code: 'not_spam' });
+
+  logAuditEvent({
+    userId: req.userId,
+    action: 'submission_released',
+    target: submission.id,
+    ip: req.ip,
+    details: { formId: form.id, reasons: (metadata.spam.reasons || []) },
+  });
+
+  res.json({ ok: true });
+
+  const { enqueueAndAttempt } = require('../models/deliveryQueue');
+  enqueueAndAttempt(db, form.id, form.title, submission.id, data, steps, metadata).catch(err => {
+    logger.error('integration_delivery_failed', { formId: form.id, error: err.message });
+  });
 });
 
 // Delete a submission (and its integration log)

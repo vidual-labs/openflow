@@ -64,7 +64,7 @@ describe('GTM protection', () => {
       expect(res.status).toBe(200);
       expect(res.body.form.gtm_id).toBe(GTM);
       expect(Object.keys(res.body)).toEqual(['form']);
-      expect(Object.keys(res.body.form).sort()).toEqual(['end_screen', 'gtm_id', 'id', 'slug', 'steps', 'theme', 'title']);
+      expect(Object.keys(res.body.form).sort()).toEqual(['end_screen', 'gtm_id', 'id', 'slug', 'startToken', 'steps', 'theme', 'title']);
       expect(res.body.form).not.toHaveProperty('gtmSuppressed');
       expectPrivateNoStore(res);
     });
@@ -82,9 +82,10 @@ describe('GTM protection', () => {
         expect(res.body.form.gtm_id).toBe('');
         expect(res.body.form.gtmSuppressed).toBe(true);
         expectPrivateNoStore(res);
-        // Everything else is exactly what a visitor gets.
-        const { gtm_id: _a, gtmSuppressed: _b, ...rest } = res.body.form;
-        const { gtm_id: _c, ...visitorRest } = signedOut.body.form;
+        // Everything else is exactly what a visitor gets (the spam filter's
+        // start token is fresh on every load).
+        const { gtm_id: _a, gtmSuppressed: _b, startToken: _d, ...rest } = res.body.form;
+        const { gtm_id: _c, startToken: _e, ...visitorRest } = signedOut.body.form;
         expect(rest).toEqual(visitorRest);
       }
     });

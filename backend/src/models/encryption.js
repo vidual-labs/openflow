@@ -118,4 +118,11 @@ function decrypt(stored) {
   throw lastErr;
 }
 
-module.exports = { encrypt, decrypt, isEncrypted };
+// A purpose-bound subkey of the primary key (HMAC-SHA256 over a label), for
+// signing things that are not encrypted — e.g. the spam filter's form start
+// token. Never hand out KEY itself for another purpose.
+function deriveKey(label) {
+  return crypto.createHmac('sha256', KEY).update(`openflow:${label}`).digest();
+}
+
+module.exports = { encrypt, decrypt, isEncrypted, deriveKey };

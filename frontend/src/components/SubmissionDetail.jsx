@@ -25,6 +25,29 @@ export function hasGoogleAdsClick(metadata) {
   return GOOGLE_CLICK_KEYS.some(k => typeof metadata?.[k] === 'string' && metadata[k]);
 }
 
+// Why the spam filter held a response — the reason codes of
+// backend/src/utils/spamCheck.js (REASONS), in the operator's words.
+const SPAM_REASONS = {
+  honeypot: 'A hidden bot-trap field was filled in',
+  no_token: 'Sent without loading the form page (typical for bots)',
+  bad_token: 'Sent with an invalid form token (typical for bots)',
+  token_expired: 'The form was opened more than 24 hours before sending',
+  too_fast: 'Sent within seconds of opening the form',
+  disposable_email: 'Throwaway e-mail address',
+  placeholder_email: 'Placeholder e-mail address (test@…, example.com, …)',
+  email_typo: 'E-mail domain looks like a typo (gmail.con, …)',
+  fake_phone: 'Phone number looks made up',
+  fake_name: 'Name looks made up (asdf, test, Mustermann, …)',
+  link_in_name: 'Link or HTML in a name field',
+  html_in_text: 'HTML or BBCode in an answer',
+  links_in_text: 'Several links in an answer',
+  invalid_choice: 'An answer the form does not offer',
+};
+
+export function spamReasonText(code) {
+  return SPAM_REASONS[code] || code;
+}
+
 const INTEGRATION_LABELS = {
   webhook: 'Webhook',
   email: 'Email notification',
@@ -114,7 +137,7 @@ function DeliveryCard({ delivery }) {
   );
 }
 
-export default function SubmissionDetail({ formId, submission, fields, formatValue, onClose }) {
+export default function SubmissionDetail({ formId, submission, fields, formatValue, onClose, onRelease }) {
   const [deliveries, setDeliveries] = useState(null);
   const [logError, setLogError] = useState('');
   const metadata = submission.metadata || {};
@@ -146,6 +169,23 @@ export default function SubmissionDetail({ formId, submission, fields, formatVal
           </div>
           <button className="btn btn-sm btn-secondary" onClick={onClose} autoFocus>Close</button>
         </div>
+
+        {metadata.spam && (
+          <section className="resp-section">
+            <h4>{submission.status === 'spam' ? 'Held as spam' : 'Released from spam'}</h4>
+            <ul style={{ margin: '0 0 8px 18px', padding: 0 }}>
+              {(metadata.spam.reasons || []).map(r => <li key={r}>{spamReasonText(r)}</li>)}
+            </ul>
+            {submission.status === 'spam' ? (
+              <>
+                <p className="resp-muted">Not sent to any integration, lodgely or calon while it is held.</p>
+                {onRelease && <button className="btn btn-sm btn-primary" onClick={onRelease}>Not spam — release</button>}
+              </>
+            ) : (
+              metadata.spam.releasedAt && <p className="resp-muted">Released {formatServerDateTime(metadata.spam.releasedAt)}.</p>
+            )}
+          </section>
+        )}
 
         <section className="resp-section">
           <h4>Answers</h4>

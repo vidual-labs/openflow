@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **OpenFlow** is an open-source, self-hosted form builder for lead generation. It's a Typeform/Heyflow alternative with a multi-step form builder, conditional logic, integrations (webhooks, email, Google Sheets, Google Ads, Meta Conversions API), analytics, and a WordPress plugin. Planned work lives in `ROADMAP.md` (including the shared cross-repo contract with lodgely).
 
-**Current Version**: 0.50.0 (see CHANGELOG.md; the README version badge reads `backend/package.json` via shields.io)
+**Current Version**: 0.51.0 (see CHANGELOG.md; the README version badge reads `backend/package.json` via shields.io)
 
 ## Architecture
 
@@ -31,13 +31,14 @@ OpenFlow is a **full-stack application** with three main components:
   - `models/apiTokens.js` — Read-only `ofw_` API tokens (hashed at rest)
   - `models/encryption.js` / `models/integrationSecrets.js` — AES-256-GCM for integration configs; which config fields are write-only secrets (redacted from every API response, merged on update)
   - `models/rateLimit.js` — In-memory rate limiter
+  - `models/formStartToken.js` — The spam filter's stateless start token (`v1.<issued at>.<HMAC>`, key = `encryption.js#deriveKey('form-start-token')`), handed out by `GET /api/public/form/:slug` and checked on submit
   - `middleware/auth.js` — Session + API-token authentication, `requireAdmin`, `requireSession`, `requireRecentAuth` ("sudo mode": the password re-entered on this session within `REAUTH_WINDOW_MS` = 10 min, else `403 reauth_required`), `isAdminUser` (the one role check), `sessionFromCookie` (the live session behind the cookie only — never a Bearer header)
   - `middleware/securityHeaders.js` — Strict CSP + `X-Frame-Options: DENY` for admin pages, none for public form pages (`/f/`, `/embed/`, subdomains — GTM/Pixel/iframes); nosniff, referrer policy, HSTS over HTTPS
   - `middleware/subdomain.js` — Resolves per-form subdomains and blocks admin paths on them
   - `routes/` — API endpoints (auth, forms, submissions, public, integrations, analytics, settings, admin). `routes/account.js` (mounted inside `auth.js`) is the self-service part: own password, 2FA, sessions, remembered browsers, and `POST /confirm-password` (sudo mode)
-  - `utils/` — `tracking.js` (which UTM / click-ID keys a submission's `tracking` may store, `sanitizeTracking`, and the export column set `TRACKING_EXPORT_KEYS`), `steps.js` (flattens combined steps), `fieldKeys.js` (stable field keys + key-based condition references), `conditions.js` (server mirror of the renderer's show/hide logic), `slug.js`, `subdomain.js`, `sanitizeCss.js`, `ssrf.js`
+  - `utils/` — `spamCheck.js` (the spam filter: `assessSubmission` → `{ spam, reasons }`, stable reason codes in `REASONS`, the disposable-domain list in `src/data/disposable-email-domains.txt`; `spamFilterEnabled` reads `end_screen.spam.enabled` and `OPENFLOW_SPAM_FILTER`), `tracking.js` (which UTM / click-ID keys a submission's `tracking` may store, `sanitizeTracking`, and the export column set `TRACKING_EXPORT_KEYS`), `steps.js` (flattens combined steps), `fieldKeys.js` (stable field keys + key-based condition references), `conditions.js` (server mirror of the renderer's show/hide logic), `slug.js`, `subdomain.js`, `sanitizeCss.js`, `ssrf.js`
 - **Database**: SQLite stored in Docker volume (`db-data`) for persistence
-- **Key Features**: Rate limiting, server-side sessions with opt-in e-mail 2FA and account lockout, read-only API tokens, HMAC-signed webhooks, SMTP email, Google Sheets/Ads integrations, retrying deliveries, analytics tracking, backup & restore
+- **Key Features**: Rate limiting, a first-party spam filter (held, releasable spam), server-side sessions with opt-in e-mail 2FA and account lockout, read-only API tokens, HMAC-signed webhooks, SMTP email, Google Sheets/Ads integrations, retrying deliveries, analytics tracking, backup & restore
 
 ### Frontend (React + Vite)
 - **Location**: `frontend/src/`
@@ -52,11 +53,11 @@ OpenFlow is a **full-stack application** with three main components:
   - `pages/Dashboard.jsx` — Form list (create, duplicate, publish, delete)
   - `pages/Analytics.jsx` — Analytics overview: all forms vs. the previous period
   - `pages/FormAnalytics.jsx` — Per-form analytics at `/analytics/:formId`: period + comparison range (in the URL), a "changed the flow on…" before/after shortcut, per-step reach / drop-off / median time on step, daily trend. Shared bits (`Delta`, `Kpi`, UTC day helpers) in `components/AnalyticsUI.jsx`
-  - `pages/Submissions.jsx` — View, filter (UTM source/medium/campaign, Google Ads click), delete and export submissions; optional tracking columns. `components/SubmissionDetail.jsx` is the response detail dialog (answers, tracking, integration log)
+  - `pages/Submissions.jsx` — View, filter (UTM source/medium/campaign, Google Ads click), delete and export submissions; optional tracking columns; a **Responses | Spam** tab switch, where held spam shows its reasons and a "Not spam" (release) button. `components/SubmissionDetail.jsx` is the response detail dialog (spam reasons + release, answers, tracking, integration log; `SPAM_REASONS` mirrors `spamCheck.js#REASONS`)
   - `pages/Users.jsx` / `pages/Settings.jsx` / `pages/Backup.jsx` — Admin-only pages (users incl. 2FA reset, branding + system e-mail / SMTP form, backup/restore)
   - `pages/Account.jsx` — Every user's own page: change password, two-factor login, active sessions, remembered browsers, API tokens (`ApiTokensCard` lives in `Settings.jsx`)
   - `pages/Login.jsx` — Password step, then (2FA accounts on a new browser) the e-mailed-code step with "remember this browser"
-  - `components/FormRenderer.jsx` — Renders forms with animations, validation, conditional logic and consent
+  - `components/FormRenderer.jsx` — Renders forms with animations, validation, conditional logic and consent. Also the spam filter's honeypot (an off-screen, inline-styled `of_hp_field` input); `onSubmit(data, { hp })`, and FormView/EmbedView add the form's `startToken`
   - `components/IntegrationsPanel.jsx` — Configure integrations per form
   - `components/AdminUI.jsx` — `ReauthDialog` (the sudo-mode password prompt, mounted once by `App.jsx`; registers itself via `api.js#setReauthHandler`). Shared page header (breadcrumb row via `backTo`/`crumb`/`eyebrow`, then the title; it also renders the account-wide notice from `PageNoticeContext`, e.g. the weak-password warning, under the title), alert, empty/loading components, plus `LogoMark` / `LogoWordmark` (the brand mark and the "OpenFlow" wordmark used in the sidebar, topbar and login page; the same mark as `public/favicon.svg` and `docs/assets/openflow-mark.svg`)
   - `components/AnimatedBackground.jsx` — The form's animated backgrounds (CSS Waves/Aurora; canvas Gradient Wave, Gateway Flow, Flow). Legacy `bubbles`/`particles` values map to `gradientWave`/`gatewayFlow` via `normalizeBgAnimation`
@@ -168,11 +169,14 @@ meaning is known (`autofill.js#autofillToken`): email, phone, website and the ad
 sub-inputs always, Short Text only when the operator set `step.autocomplete` (allowlisted
 tokens; `''` = explicitly none, which also silences the editor's tip).
 
-**Consent/GDPR is not a field type** — it's a form-level setting (**GTM / GDPR**
+**Consent/GDPR is not a field type** — it's a form-level setting (**GTM, GDPR & Spam**
 tab) that either appends a checkbox under the last question or adds a synthetic
 final step (`CONSENT_STEP_ID` in `FormRenderer.jsx`). It arrives in the
 submission as `_consent: true`. A `consent` *field* type is still rendered for
 backwards compatibility with forms built before this moved.
+
+### Spam filter
+`POST /form/:slug/submit` runs `utils/spamCheck.js#assessSubmission` after validation and **before** the calon booking. Any reason → the submission is inserted with `status = 'spam'` and `metadata.spam = { reasons, flaggedAt }`, answered `201 { ok, id }` like a real one, and gets **no** calon booking and **no** `enqueueAndAttempt`. `POST /api/submissions/:formId/:id/release` flips it to `ok` (only the request that flips it delivers), queues its calon answers as pending bookings due now (`calonBooking.js#deferredBookings`, booked by the existing sweep, which skips `status = 'spam'`), runs `enqueueAndAttempt` and audit-logs `submission_released`. Everything that lists or counts submissions defaults to `status = 'ok'` (the lodgely pull included); `?status=spam|all` opts in. Checks may err towards flagging (a false positive costs a click), but never flag ordinary real data — `tests/spamProtection.test.js` keeps a list of real-looking names/e-mails/phones that must pass. Tests run with `OPENFLOW_SPAM_FILTER=off` (`tests/setup.js`); the spam suite turns it on.
 
 ### Integration Engine (`models/integrations.js`)
 Handles all outbound data flows via `runIntegration()`'s switch on
@@ -230,7 +234,7 @@ rules, backup/restore, sessions/lockout/2FA/password change/security headers (`l
 secrets, Meta CAPI, the audit log, session revocation, stable field keys
 (`fieldKeys.test.js`), the SSRF guard incl. the `CALON_ALLOWED_HOSTS` opt-in (`ssrf.test.js`),
 the security hardening (`securityHardening.test.js`), the GTM rules for signed-in browsers and
-non-admins (`gtmProtection.test.js`) and sudo mode (`reauth.test.js`). Suites that call a
+non-admins (`gtmProtection.test.js`), sudo mode (`reauth.test.js`) and the spam filter (`spamProtection.test.js`). Suites that call a
 sudo-guarded route for its own sake confirm the password first with `confirmPassword()` from
 `tests/setup.js`.
 The only frontend tests are `frontend/tests/clickIds.test.js` (`cd frontend && npm test`, plain `node --test`) for the URL capture helpers; there is no UI test suite. UTM/click-ID persistence, the response filters, the CSV tracking/status columns, the Sheets tracking columns and the integration log are in `backend/tests/tracking.test.js`.
@@ -265,7 +269,7 @@ migrations in `models/db.js`:
 - `users` — Users (email, bcrypt `password_hash`, `role` = `admin` | `user`, `twofa_enabled`; `token_version` is legacy, unused since 0.44)
 - `sessions` / `trusted_devices` / `auth_challenges` / `login_failures` — Login state (hashed tokens, epoch-ms timestamps, no FKs, not in backups; a restore signs out everyone but the restoring admin). `sessions.reauth_at` (epoch ms, NULL = never; added in 0.49) is when the password was last re-entered on that session
 - `forms` — Everything about a form: `steps`, `end_screen`, `theme` (JSON text columns), `slug`, `gtm_id`, `published`. Steps are **not** a separate table.
-- `submissions` — User responses (`data` keyed by field id + `metadata` JSON: ip, userAgent, referer, submittedAt, and — when captured after consent — `utm_source/medium/campaign/term/content`, `gclid`/`gbraid`/`wbraid`, `fbc`/`fbp`, flat; see `utils/tracking.js`)
+- `submissions` — User responses (`status` = `ok` | `spam` since 0.51, `data` keyed by field id + `metadata` JSON: `spam: { reasons, flaggedAt, releasedAt? }` for flagged ones, ip, userAgent, referer, submittedAt, and — when captured after consent — `utm_source/medium/campaign/term/content`, `gclid`/`gbraid`/`wbraid`, `fbc`/`fbp`, flat; see `utils/tracking.js`)
 - `integrations` — Integration configs per form (`type`, `enabled`, `config` JSON)
 - `analytics_events` — Analytics events (view, start, step, complete; `drop` is accepted but never sent) with `session_id`, `step_index`, `step_id` — no IP, no answers
 - `integration_deliveries` — One row per (submission, integration) delivery; `attempts` counts retries in place (status, `next_attempt_at`, `last_error`, `response` = JSON outcome summary, `checks` = status checks of an async upload; the last two added in 0.50) backing retries, dead letters and the integration log
@@ -277,7 +281,7 @@ migrations in `models/db.js`:
 
 ## API Structure
 
-- **Public** (`/api/public/`): No auth required. Load form, submit response, track analytics. `GET /form/:slug` is always `Cache-Control: private, no-store` + `Vary: Cookie`, and for a request with a live session cookie it returns `gtm_id: ''` plus `gtmSuppressed: true` (only when the form has a container); visitors get the unchanged shape.
+- **Public** (`/api/public/`): No auth required. Load form (with the spam filter's `startToken`), submit response, track analytics. `GET /form/:slug` is always `Cache-Control: private, no-store` + `Vary: Cookie`, and for a request with a live session cookie it returns `gtm_id: ''` plus `gtmSuppressed: true` (only when the form has a container); visitors get the unchanged shape.
 - **Admin** (`/api/forms`, `/api/submissions`, `/api/auth`): session (server-side `token` cookie / Bearer) or a read-only `ofw_` API token (`router.use(authMiddleware)`). Every query is scoped to the **owning user** (`user_id = req.userId`) — admins included; there is no cross-user form visibility yet.
 - **Integrations** (`/api/integrations`): Test, create, update, delete integrations; list and retry deliveries.
 - **Analytics** (`/api/analytics`): Get funnel and trend data.
