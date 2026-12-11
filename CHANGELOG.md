@@ -31,6 +31,14 @@ All notable changes to OpenFlow are documented in this file.
   `spam_count`. Existing responses are all `ok`.
 - `GET /api/public/form/:slug` returns a `startToken`, which the form pages
   send back on submit together with the honeypot value.
+## [0.50.1] - 2026-12-11
+
+### Security
+- Backend dev dependency `cross-spawn` (pulled in by `jest`) updated 7.0.6 →
+  7.1.2 for a critical advisory (command injection on Windows). Only the test
+  tooling used it; the app and the Docker image never did. `npm audit
+  --audit-level=high` is clean again. 18 moderate advisories in `glob` /
+  `minimatch`, also only via `jest`, remain until `jest` updates them.
 
 ## [0.50.0] - 2026-11-26
 
