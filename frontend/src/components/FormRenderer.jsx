@@ -277,6 +277,9 @@ export default function FormRenderer({ form, onSubmit, embedded = false }) {
     trackEvent(form.id, 'start');
   }
   const submittingRef = useRef(false);
+  // The spam filter's honeypot (see the hidden input below): people never see
+  // or reach it, form-filling bots tend to fill it in.
+  const honeypotRef = useRef(null);
   // Always-current ref so auto-advance timer can check if user navigated away
   const currentStepRef = useRef(currentStep);
   useEffect(() => { currentStepRef.current = currentStep; }, [currentStep]);
@@ -481,7 +484,7 @@ export default function FormRenderer({ form, onSubmit, embedded = false }) {
       submitData._consent = consentOverride === undefined ? consentGiven : consentOverride;
     }
     try {
-      const result = await onSubmit(submitData);
+      const result = await onSubmit(submitData, { hp: honeypotRef.current?.value || '' });
       setSubmitted(true);
       trackEvent(form.id, 'complete');
       if (window.dataLayer) {
@@ -822,6 +825,16 @@ export default function FormRenderer({ form, onSubmit, embedded = false }) {
         accentColor={themeVars['--form-bg-accent']}
         backgroundColor={formBg}
       />
+
+      {/* Spam-filter honeypot: off-screen, out of the tab order and hidden from
+          assistive tech, with a meaningless name so browsers never autofill it.
+          Inline styles only — no class a form's custom CSS could reveal. */}
+      <div aria-hidden="true" style={{ position: 'absolute', left: '-10000px', top: 0, width: 1, height: 1, overflow: 'hidden' }}>
+        <label>
+          Leave this field empty
+          <input ref={honeypotRef} type="text" name="of_hp_field" tabIndex={-1} autoComplete="off" defaultValue="" />
+        </label>
+      </div>
 
       {/* Header / Landing Page */}
       {(theme.logoUrl || theme.headline) && (

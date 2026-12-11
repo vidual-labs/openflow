@@ -4,7 +4,7 @@ import { api } from '../api';
 import { formatServerDateTime } from '../utils/dates';
 import { PageHeader, Alert, EmptyState, Loading } from '../components/AdminUI';
 import { flattenFields } from '../utils/steps';
-import SubmissionDetail, { hasGoogleAdsClick } from '../components/SubmissionDetail';
+import SubmissionDetail, { hasGoogleAdsClick, spamReasonText } from '../components/SubmissionDetail';
 
 const PAGE_SIZE = 20;
 const NONE = '__none__';
@@ -63,11 +63,40 @@ export default function Submissions() {
   const [filterValues, setFilterValues] = useState({ utm_source: [], utm_medium: [], utm_campaign: [] });
   const [showTracking, setShowTracking] = useState(readTrackingColumns);
   const [selected, setSelected] = useState(null);
+  // 'ok' = the real responses, 'spam' = the ones the spam filter is holding.
+  const [view, setView] = useState('ok');
+  const [spamCount, setSpamCount] = useState(0);
+  const [releasing, setReleasing] = useState(null);
   // Bumped after a delete so the page is fetched again: the next page's first
   // response moves up, and a page left empty steps back one.
   const [reloadKey, setReloadKey] = useState(0);
 
   const filtered = Object.values(filters).some(Boolean);
+  const query = view === 'spam' ? { ...filters, status: 'spam' } : filters;
+
+  function switchView(next) {
+    setView(next);
+    setPage(1);
+    setSelected(null);
+  }
+
+  // A held response becomes a normal one and is sent on to the form's
+  // integrations (and calon) now.
+  async function handleRelease(subId) {
+    if (!confirm('Not spam? The response moves to Responses and is sent to the form\'s integrations now.')) return;
+    setReleasing(subId);
+    try {
+      await api.releaseSubmission(id, subId);
+      setSubmissions(prev => prev.filter(s => s.id !== subId));
+      setTotal(t => Math.max(0, t - 1));
+      setReloadKey(k => k + 1);
+      setSelected(sel => (sel && sel.id === subId ? null : sel));
+    } catch (err) {
+      setError(err.message || 'Failed to release response');
+    } finally {
+      setReleasing(null);
+    }
+  }
 
   async function handleDelete(subId) {
     if (!confirm('Delete this response? This cannot be undone.')) return;
@@ -108,8 +137,9 @@ export default function Submissions() {
   }, [id, reloadKey]);
 
   useEffect(() => {
-    api.getSubmissions(id, page, filters)
+    api.getSubmissions(id, page, query)
       .then(d => {
+        setSpamCount(d.spamCount || 0);
         // Deleting the last response on a later page left it empty, showing
         // "No responses yet" while there still were some.
         if (d.submissions.length === 0 && d.total > 0 && page > 1) {
@@ -120,7 +150,7 @@ export default function Submissions() {
         setTotal(d.total);
       })
       .catch(err => setError(err.message || 'Failed to load submissions'));
-  }, [id, page, reloadKey, filters]);
+  }, [id, page, reloadKey, filters, view]);
 
   if (!form && !error) return <Loading />;
 
@@ -139,16 +169,27 @@ export default function Submissions() {
     <div>
       <PageHeader
         title={`Responses: ${form?.title || ''}`}
-        subtitle={filtered ? `${total} matching entries` : `${total} entries`}
+        subtitle={view === 'spam'
+          ? `${total} held as spam — not sent to integrations`
+          : (filtered ? `${total} matching entries` : `${total} entries`)}
         backTo={`/forms/${id}`}
         backLabel="← Back to form"
       >
-        <a href={api.exportSubmissions(id, filters)} className="btn btn-secondary" style={{ textDecoration: 'none' }}>
-          {filtered ? 'Export filtered CSV' : 'Export CSV'}
+        <a href={api.exportSubmissions(id, query)} className="btn btn-secondary" style={{ textDecoration: 'none' }}>
+          {view === 'spam' ? 'Export spam CSV' : (filtered ? 'Export filtered CSV' : 'Export CSV')}
         </a>
       </PageHeader>
 
       <Alert type="error">{error}</Alert>
+
+      <div className="editor-tabs" role="tablist">
+        <button role="tab" aria-selected={view === 'ok'} className={`editor-tab${view === 'ok' ? ' active' : ''}`} onClick={() => switchView('ok')}>
+          Responses
+        </button>
+        <button role="tab" aria-selected={view === 'spam'} className={`editor-tab${view === 'spam' ? ' active' : ''}`} onClick={() => switchView('spam')}>
+          Spam{spamCount > 0 ? ` (${spamCount})` : ''}
+        </button>
+      </div>
 
       <div className="card resp-filters">
         <FilterSelect label="Source" value={filters.utm_source} onChange={v => setFilter('utm_source', v)}>{utmOptions('utm_source')}</FilterSelect>
@@ -173,7 +214,9 @@ export default function Submissions() {
       {submissions.length === 0 ? (
         filtered
           ? <EmptyState title="No matching responses" message="No response matches these filters." />
-          : <EmptyState title="No responses yet" message="Publish and share your form to start collecting responses." />
+          : view === 'spam'
+            ? <EmptyState title="No spam" message="Responses the spam filter holds back (bots, fake contact details) show up here, so you can check them and release any real ones." />
+            : <EmptyState title="No responses yet" message="Publish and share your form to start collecting responses." />
       ) : (
         <>
           <div className="card" style={{ padding: 0, overflow: 'auto' }}>
@@ -188,6 +231,7 @@ export default function Submissions() {
                       <th>Google Ads click</th>
                     </>
                   )}
+                  {view === 'spam' && <th>Why</th>}
                   <th>Date</th>
                   <th></th>
                 </tr>
@@ -210,6 +254,11 @@ export default function Submissions() {
                           <td>{hasGoogleAdsClick(m) ? 'Yes' : <span style={{ color: 'var(--text-light)' }}>No</span>}</td>
                         </>
                       )}
+                      {view === 'spam' && (
+                        <td style={{ fontSize: 13, color: 'var(--text-light)' }}>
+                          {(m.spam?.reasons || []).map(spamReasonText).join('; ') || '—'}
+                        </td>
+                      )}
                       <td style={{ fontSize: 13, color: 'var(--text-light)', whiteSpace: 'nowrap' }}>
                         {formatServerDateTime(sub.created_at)}
                       </td>
@@ -217,6 +266,11 @@ export default function Submissions() {
                         <button className="btn btn-sm btn-secondary" onClick={() => setSelected(sub)} style={{ marginRight: 6 }}>
                           Details
                         </button>
+                        {view === 'spam' && (
+                          <button className="btn btn-sm btn-secondary" onClick={() => handleRelease(sub.id)} disabled={releasing === sub.id} style={{ marginRight: 6 }}>
+                            Not spam
+                          </button>
+                        )}
                         <button className="btn btn-sm btn-secondary" onClick={() => handleDelete(sub.id)} disabled={deleting === sub.id}>
                           Delete
                         </button>
@@ -245,6 +299,7 @@ export default function Submissions() {
           fields={fields}
           formatValue={formatValue}
           onClose={() => setSelected(null)}
+          onRelease={view === 'spam' ? () => handleRelease(selected.id) : undefined}
         />
       )}
     </div>

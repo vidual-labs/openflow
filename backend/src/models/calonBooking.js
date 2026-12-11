@@ -217,7 +217,7 @@ async function processDueCalonBookings(db) {
   const rows = db.prepare(
     `SELECT s.id, s.data, s.metadata, f.id AS form_id, f.title, f.steps
      FROM submissions s JOIN forms f ON f.id = s.form_id
-     WHERE json_extract(s.metadata, '$.calonPending') = 1`
+     WHERE json_extract(s.metadata, '$.calonPending') = 1 AND s.status = 'ok'`
   ).all();
 
   const now = new Date().toISOString();
@@ -273,4 +273,18 @@ async function processDueCalonBookings(db) {
   }
 }
 
-module.exports = { bookSubmission, processDueCalonBookings, calonBookingFields };
+// A submission the spam filter held was never booked. When the operator
+// releases it, each calon-connected answer is queued as a pending booking due
+// now, and the sweep above books it — the respondent is gone, so calon's
+// verdict (booked or rejected) is final, exactly as for a deferred booking.
+function deferredBookings(steps, data) {
+  const bookings = {};
+  const now = new Date().toISOString();
+  for (const field of calonBookingFields(steps)) {
+    if (!answerOf(data, field.id)) continue;
+    bookings[field.id] = { status: 'pending', attempts: 0, nextAttemptAt: now, lastError: 'Held by the spam filter until released' };
+  }
+  return bookings;
+}
+
+module.exports = { bookSubmission, processDueCalonBookings, calonBookingFields, deferredBookings };

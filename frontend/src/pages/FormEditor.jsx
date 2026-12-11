@@ -337,7 +337,7 @@ export default function FormEditor({ isAdmin = false }) {
 
       {/* Tabs */}
       <div className="editor-tabs">
-        {[{ key: 'steps', label: 'Questions' }, { key: 'endscreen', label: 'End Screen' }, { key: 'theme', label: 'Design' }, { key: 'tracking', label: 'GTM / GDPR' }, { key: 'integrations', label: 'Integrations' }, { key: 'embed', label: 'Embed' }].map(tab => (
+        {[{ key: 'steps', label: 'Questions' }, { key: 'endscreen', label: 'End Screen' }, { key: 'theme', label: 'Design' }, { key: 'tracking', label: 'GTM, GDPR & Spam' }, { key: 'integrations', label: 'Integrations' }, { key: 'embed', label: 'Embed' }].map(tab => (
           <button
             key={tab.key}
             className={`editor-tab${activeTab === tab.key ? ' active' : ''}`}
@@ -710,7 +710,7 @@ export default function FormEditor({ isAdmin = false }) {
         </div>
       )}
 
-      {/* GTM / GDPR Tab */}
+      {/* GTM, GDPR & Spam Tab */}
       {activeTab === 'tracking' && (
         <div>
           {/* GTM */}
@@ -850,6 +850,37 @@ export default function FormEditor({ isAdmin = false }) {
                   />
                 </div>
               </div>
+            )}
+          </div>
+
+          {/* Spam protection (backend/src/utils/spamCheck.js) */}
+          <div className="card">
+            <h3 style={{ marginBottom: 4 }}>Spam protection</h3>
+            <p style={{ color: 'var(--text-light)', fontSize: 13, marginBottom: 16 }}>
+              Catches bots (a hidden trap field, a submit seconds after the page loaded, a post that skipped the form)
+              and fake contact details (throwaway or placeholder e-mail addresses, made-up phone numbers, names like
+              “asdf”). Suspicious responses are kept under <strong>Responses → Spam</strong> and not sent to
+              integrations, lodgely or calon until you release them — nothing is deleted. No third-party service is involved.
+            </p>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 15, fontWeight: 600, marginBottom: 12, cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={form.end_screen?.spam?.enabled !== false}
+                onChange={e => setForm({ ...form, end_screen: { ...form.end_screen, spam: { ...form.end_screen?.spam, enabled: e.target.checked } } })}
+                style={{ width: 20, height: 20, accentColor: 'var(--primary)' }}
+              />
+              Hold suspicious responses as spam
+            </label>
+            {form.end_screen?.spam?.enabled !== false && (
+              <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 14, cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={!!form.end_screen?.spam?.allowDisposable}
+                  onChange={e => setForm({ ...form, end_screen: { ...form.end_screen, spam: { ...form.end_screen?.spam, allowDisposable: e.target.checked } } })}
+                  style={{ width: 18, height: 18, accentColor: 'var(--primary)' }}
+                />
+                Accept disposable e-mail addresses (e.g. for a newsletter sign-up where that is fine)
+              </label>
             )}
           </div>
         </div>

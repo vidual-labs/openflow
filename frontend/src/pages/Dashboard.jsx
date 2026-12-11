@@ -111,7 +111,12 @@ export default function Dashboard() {
                         {form.published ? 'Live' : 'Draft'}
                       </span>
                     </td>
-                    <td data-label="Responses" className="cell-mono">{form.submission_count}</td>
+                    <td data-label="Responses" className="cell-mono">
+                      {form.submission_count}
+                      {form.spam_count > 0 && (
+                        <span style={{ color: 'var(--text-light)', fontSize: 12 }} title="Held by the spam filter — see Responses → Spam"> +{form.spam_count} spam</span>
+                      )}
+                    </td>
                     <td data-label="Created" className="cell-mono muted">{formatServerDate(form.created_at)}</td>
                     <td className="cell-actions">
                       <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>

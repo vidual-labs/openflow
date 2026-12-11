@@ -10,6 +10,11 @@ jest.setTimeout(10000);
 // logs in hundreds of times, so it hashes at the minimum instead.
 process.env.BCRYPT_ROUNDS = '10';
 
+// Most suites post straight to the submit endpoint with throwaway answers
+// (a@b.de, no start token) to test something else; the spam filter would hold
+// all of those. tests/spamProtection.test.js turns it back on.
+process.env.OPENFLOW_SPAM_FILTER = 'off';
+
 function setupTestDb() {
   const testDbPath = path.join(__dirname, '../data/test.db');
   if (fs.existsSync(testDbPath)) {

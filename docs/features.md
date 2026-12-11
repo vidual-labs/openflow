@@ -58,10 +58,40 @@ Everything OpenFlow does, grouped. The [README](../README.md) has the short vers
 - **🍪 Cookie Consent Banner** — Optional banner shown *before* GTM loads, so tracking only starts once the visitor accepts
 - **WordPress Plugin** — Shortcode `[openflow]`, WPBakery element, and Gutenberg block
 
+## Spam protection
+
+Every form checks each response for bots and fake contact details, on the
+server and without any third-party service (no CAPTCHA, no external lookups).
+A response that trips a check is **held, not deleted**: it lands under
+**Responses → Spam** with the reasons, is **not** sent to webhooks, e-mail,
+Google Sheets, Google Ads, Meta, calon or the lodgely pull, and the visitor
+sees the normal thank-you screen. **Not spam** releases it: it moves to
+Responses and is delivered (and booked) right then.
+
+| Check | Catches |
+|---|---|
+| Hidden trap field (honeypot) | Bots that fill in every input |
+| Signed start token | Bots posting straight to the API without loading the form |
+| Minimum fill time (3 s) | Bots that load and submit at once |
+| Token older than 24 h | Replayed tokens |
+| E-mail | ~11,000 throwaway domains ([disposable-email-domains](https://github.com/disposable-email-domains/disposable-email-domains), CC0, bundled), placeholder addresses (`test@…`, `example.com`, `asdf@…`, `*.test`), obvious provider typos (`gmail.con`, `gmial.com`) |
+| Phone | Fewer than 6 digits, `0000000`, `1234567`/`9876543`, `01010101` |
+| Name fields | `asdf`, `test`, `Max Mustermann`, `aaaa`, keyboard runs, links or HTML |
+| Text | HTML/BBCode links in any answer, 3+ links in a long-text answer |
+| Choices | An answer the form never offered |
+
+Per form (**GTM, GDPR & Spam** tab): switch the filter off, or accept
+throwaway addresses (e.g. a newsletter sign-up). `OPENFLOW_SPAM_FILTER=off`
+switches it off everywhere. Test your own forms with real-looking data —
+`test@example.com` ends up under Spam. A held response still triggers the
+browser-side `openflow_submit` dataLayer event (the page can't know), so a
+Pixel/GTM conversion fired from it isn't filtered; the server-side Google Ads
+and Meta conversions are.
+
 ## 🛠️ Infrastructure
 - **🐳 Docker** — One command to start, from an official pre-built multi-arch image (`ghcr.io/vidual-labs/openflow`) or from source
 - **SQLite** — Zero-config database, no external DB needed
-- **🛡️ Rate Limiting** — Built-in in-memory spam protection
+- **🛡️ Rate Limiting** — Built-in in-memory per-IP limit on submissions
 - **👥 Multi-User** — Admin can invite users, assign roles (admin/user)
 - **🏷️ White-Label Branding** — Admins can swap or hide the vendor logo in the admin sidebar (**Settings → Branding**)
 - **🔑 API Tokens** — Read-only tokens for programmatic API access (e.g. the lodgely connector); created by each user on their **Account** page, hashed at rest, revocable anytime
@@ -107,7 +137,7 @@ Everything OpenFlow does, grouped. The [README](../README.md) has the short vers
 | 🌐 Website URL | URL with validation | |
 | 🏠 Address | Composite address field (sub-field labels are editable) | Street, Postal Code, City, Country |
 
-> 🔒 **Consent / GDPR is not a field type** — it's a per-form setting in the **GTM / GDPR** tab. Switch it on and the consent checkbox with your legal text is added either under the last question or as its own final step; it arrives in the submission as `_consent`.
+> 🔒 **Consent / GDPR is not a field type** — it's a per-form setting in the **GTM, GDPR & Spam** tab. Switch it on and the consent checkbox with your legal text is added either under the last question or as its own final step; it arrives in the submission as `_consent`.
 
 Any two adjacent questions can be **combined** into a single step (e.g. email + phone side by side) via the **Combine** buttons in the editor, reordered inside the step with ↑ / ↓, and split apart again at any time.
 
