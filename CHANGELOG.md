@@ -2,6 +2,22 @@
 
 All notable changes to OpenFlow are documented in this file.
 
+## [0.52.0] - 2026-12-12
+
+### Changed
+- **OpenFlow is now licensed under the PolyForm Noncommercial License 1.0.0**
+  instead of GPL-3.0. Noncommercial use stays free; commercial use needs a
+  license from vidual (vidual.org). Releases up to and including 0.51.0 remain
+  available under GPL-3.0.
+- **The WordPress plugin stays GPL-3.0-or-later** and now carries its own
+  `wordpress-plugin/LICENSE`.
+- The README, the landing page and the promo video say "source available"
+  instead of "open source"; the README license badge is now a static badge,
+  `package.json` files declare the license, and the landing page's closing
+  section has a commercial-license note.
+- The README's ethical use note no longer points to a preamble in `LICENSE`
+  that didn't exist; it stays a non-binding request outside the license terms.
+
 ## [0.51.0] - 2026-12-11
 
 ### Added

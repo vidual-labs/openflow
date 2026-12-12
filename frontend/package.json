@@ -1,6 +1,7 @@
 {
   "name": "openflow-frontend",
-  "version": "0.51.0",
+  "version": "0.52.0",
+  "license": "PolyForm-Noncommercial-1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",

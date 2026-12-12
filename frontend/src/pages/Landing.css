@@ -917,6 +917,8 @@ html:has(body.lp-body) { scroll-behavior: smooth; }
 .lp-cta h2 { margin-top: 24px; font-size: clamp(44px, 6vw, 80px); }
 .lp-cta p { margin-top: 16px; font-size: 18px; color: var(--lp-muted); }
 .lp-cta .lp-actions { justify-content: center; }
+.lp-cta p.lp-cta-license { margin-top: 28px; font-size: 14px; }
+.lp-cta-license a { color: var(--lp-text); text-decoration: underline; text-underline-offset: 3px; }
 
 /* ---------- Footer ---------- */
 .lp-footer { padding: 32px 0; }
