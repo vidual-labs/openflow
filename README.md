@@ -8,13 +8,13 @@
 </p>
 
 <p align="center">
-  <strong>Open-source form builder for lead generation.</strong><br>
+  <strong>Self-hosted form builder for lead generation.</strong><br>
   A self-hosted alternative to Typeform and Heyflow.
 </p>
 
 <p align="center">
   <a href="https://github.com/vidual-labs/openflow/releases"><img alt="Version" src="https://img.shields.io/github/package-json/v/vidual-labs/openflow?filename=backend%2Fpackage.json&label=version&color=6C5CE7"></a>
-  <a href="LICENSE"><img alt="License: GPL-3.0" src="https://img.shields.io/github/license/vidual-labs/openflow?color=00CEC9"></a>
+  <a href="LICENSE"><img alt="License: PolyForm Noncommercial 1.0.0" src="https://img.shields.io/badge/license-PolyForm%20Noncommercial-00CEC9"></a>
   <a href="https://github.com/vidual-labs/openflow/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/vidual-labs/openflow/actions/workflows/ci.yml/badge.svg?branch=main"></a>
   <a href="https://github.com/vidual-labs/openflow/pkgs/container/openflow"><img alt="Docker image on GHCR" src="https://img.shields.io/badge/ghcr.io-vidual--labs%2Fopenflow-2496ED?logo=docker&logoColor=white"></a>
   <a href="https://github.com/vidual-labs/openflow/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/vidual-labs/openflow?style=flat&logo=github&color=A29BFE"></a>
@@ -137,9 +137,22 @@ submissions, and GDPR retention and erasure. Details in **[ROADMAP.md](ROADMAP.m
 OpenFlow is a marketing tool. As a non-binding request, please don't use it for
 clients in weapons and armaments, fossil-fuel energy (extraction, refining,
 distribution, generation), or internal-combustion passenger vehicles (electric vehicles, bicycles and public transit are fine). This
-is a request from the maintainers, not a legal restriction. See the preamble in
-[LICENSE](LICENSE).
+is a request from the maintainers, not a legal restriction and not part of the
+license terms.
 
 ## 📄 License
 
-GPL 3.0, see [LICENSE](LICENSE).
+OpenFlow is source available under the
+[PolyForm Noncommercial License 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0),
+see [LICENSE](LICENSE). You may run, study, change and share it for any
+noncommercial purpose, including personal use, research, and use by charities,
+schools and public bodies.
+
+**Commercial use needs a license from vidual.** That includes running OpenFlow
+for a business, agency or client work. Get in touch at
+[vidual.org](https://vidual.org).
+
+The WordPress plugin in [`wordpress-plugin/`](wordpress-plugin/) stays under
+GPL-3.0-or-later, see [`wordpress-plugin/LICENSE`](wordpress-plugin/LICENSE).
+Releases up to and including 0.51.0 were published under GPL-3.0 and remain
+available under those terms.

@@ -330,7 +330,7 @@ export default function Landing({ version }) {
 
   useEffect(() => {
     const previous = document.title;
-    document.title = 'OpenFlow — Open-source form builder for lead generation';
+    document.title = 'OpenFlow — Self-hosted form builder for lead generation';
     document.body.classList.add('lp-body');
     const onScroll = () => setScrolled(window.scrollY > 8);
     onScroll();
@@ -369,14 +369,14 @@ export default function Landing({ version }) {
             <div className="lp-hero-copy">
               <a className="lp-pill lp-reveal" href={`${GITHUB_URL}/blob/main/CHANGELOG.md`} target="_blank" rel="noopener noreferrer">
                 <span className="lp-pill-dot" />
-                {version ? `v${version}` : 'Latest'} · Open source · GPL-3.0
+                {version ? `v${version}` : 'Latest'} · Self-hosted · Source available
                 <Arrow />
               </a>
               <h1 className="lp-reveal">
                 Forms that turn<br />visitors into <span className="lp-gradient-text">leads.</span>
               </h1>
               <p className="lp-lead lp-reveal">
-                OpenFlow is the open-source, self-hosted alternative to Typeform and Heyflow.
+                OpenFlow is the self-hosted, source-available alternative to Typeform and Heyflow.
                 Multi-step forms, conditional logic and server-side conversion tracking, running on your own server.
               </p>
               <div className="lp-actions lp-reveal">
@@ -482,11 +482,15 @@ export default function Landing({ version }) {
           <div className="lp-container lp-cta-inner lp-reveal">
             <LogoMark size={44} />
             <h2>Own your funnel.</h2>
-            <p>Free and open source, on your own infrastructure.</p>
+            <p>Source available, on your own infrastructure.</p>
             <div className="lp-actions">
               <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer" className="lp-btn lp-btn-primary"><GitHubIcon /> View on GitHub</a>
               <Link to="/login" className="lp-btn lp-btn-ghost">Sign in <Arrow /></Link>
             </div>
+            <p className="lp-cta-license">
+              Free for noncommercial use. Commercial use needs a license from{' '}
+              <a href={VIDUAL_URL} target="_blank" rel="noopener noreferrer">vidual</a>.
+            </p>
           </div>
         </section>
       </main>
@@ -498,7 +502,7 @@ export default function Landing({ version }) {
             <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer">GitHub</a>
             <a href={`${GITHUB_URL}/blob/main/CHANGELOG.md`} target="_blank" rel="noopener noreferrer">Changelog</a>
             <a href={`${GITHUB_URL}/blob/main/ROADMAP.md`} target="_blank" rel="noopener noreferrer">Roadmap</a>
-            <a href={`${GITHUB_URL}/blob/main/LICENSE`} target="_blank" rel="noopener noreferrer">GPL-3.0</a>
+            <a href={`${GITHUB_URL}/blob/main/LICENSE`} target="_blank" rel="noopener noreferrer">License</a>
             <Link to="/login">Sign in</Link>
           </nav>
           <span className="lp-footer-meta">{version ? `v${version} · ` : ''}by vidual labs</span>
