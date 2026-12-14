@@ -2,6 +2,19 @@
 
 All notable changes to OpenFlow are documented in this file.
 
+## [0.52.1] - 2026-12-14
+
+### Changed
+- **No page contacts Google for fonts any more.** Space Grotesk (logo
+  wordmark, landing page, and the "Space Grotesk" choice in a form's Design
+  tab) ships with the app again. Unlike 0.47.0 it is not the `@fontsource`
+  copy but the very variable woff2 files and `@font-face` rules Google Fonts
+  serves (`frontend/src/styles/fonts.css`, files and OFL licence in
+  `frontend/src/fonts/space-grotesk/`), so forms render exactly as before.
+  Checked by pixel-diffing published forms against 0.52.0 (default font and
+  Space Grotesk, `/f/` and `/embed/`, desktop and phone) and the login page:
+  identical, with no request leaving the OpenFlow host.
+
 ## [0.52.0] - 2026-12-12
 
 ### Changed

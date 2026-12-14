@@ -4,6 +4,7 @@ import { BrowserRouter, Routes, Route } from 'react-router';
 import App from './App';
 import FormView from './pages/FormView';
 import EmbedView from './pages/EmbedView';
+import './styles/fonts.css';
 import './styles/global.css';
 
 // If the backend served this page on a per-form subdomain it injects the
