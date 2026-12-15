@@ -3,7 +3,7 @@ import { useParams, useNavigate } from 'react-router';
 import FormRenderer from '../components/FormRenderer';
 import { api } from '../api';
 import { LOCALES, browserLocale, loadErrorText } from '../locales';
-import { captureTracking, withMetaCookies } from '../clickIds';
+import { captureTracking, withMetaCookies, requestHostMetaCookies } from '../clickIds';
 import { readStorage, writeStorage } from '../utils/storage';
 import { GtmSuppressedNotice } from './FormView';
 
@@ -162,8 +162,11 @@ export default function EmbedView() {
   // Tell the embedding page about the submission, with its id as eventId, so
   // a Meta Pixel there can fire its Lead with the same eventID and Meta
   // deduplicates it against the Conversions API event.
+  // With consent, the Meta Pixel cookies of the page around the frame come
+  // along too (the embed code answers the request; see clickIds.js).
   async function handleSubmit(data, spam) {
-    const result = await api.submitForm(slug, data, cookieConsent === true ? withMetaCookies(clickIds) : clickIds, { ...spam, startToken: form.startToken });
+    const tracking = cookieConsent === true ? withMetaCookies(clickIds, await requestHostMetaCookies()) : clickIds;
+    const result = await api.submitForm(slug, data, tracking, { ...spam, startToken: form.startToken });
     window.parent.postMessage({ type: 'openflow-submit', formId: form.id, eventId: result?.id }, '*');
     return result;
   }

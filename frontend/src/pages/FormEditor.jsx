@@ -928,17 +928,18 @@ export default function FormEditor({ isAdmin = false }) {
 
           <div className="input-group">
             <label htmlFor="embed-code">iFrame Embed Code</label>
-            <textarea id="embed-code" className="input" readOnly rows={9} value={embedSnippet({ baseUrl, slug: form.slug })} onClick={e => { e.target.select(); navigator.clipboard?.writeText(e.target.value); }} />
+            <textarea id="embed-code" className="input" readOnly rows={12} value={embedSnippet({ baseUrl, slug: form.slug })} onClick={e => { e.target.select(); navigator.clipboard?.writeText(e.target.value); }} />
             <small style={{ color: 'var(--text-light)', fontSize: 12 }}>
               The script passes the page's UTM parameters and ad click IDs (gclid, gbraid, wbraid, fbclid) on to the form, so
-              leads from an embedded form keep their campaign and reach the Google Ads / Meta conversion uploads.
+              leads from an embedded form keep their campaign and reach the Google Ads / Meta conversion uploads. At submit,
+              after cookie consent, it also hands the form this page's Meta Pixel cookies (_fbp, _fbc).
               Keep it right after the iframe.
             </small>
           </div>
 
           <div className="input-group">
             <label htmlFor="embed-code-resize">iFrame with Auto-Resize</label>
-            <textarea id="embed-code-resize" className="input" readOnly rows={15} value={embedSnippet({ baseUrl, slug: form.slug, autoResize: true })} onClick={e => { e.target.select(); navigator.clipboard?.writeText(e.target.value); }} />
+            <textarea id="embed-code-resize" className="input" readOnly rows={18} value={embedSnippet({ baseUrl, slug: form.slug, autoResize: true })} onClick={e => { e.target.select(); navigator.clipboard?.writeText(e.target.value); }} />
           </div>
 
           {form.published ? (

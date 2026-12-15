@@ -58,8 +58,9 @@ counts.
   **type**, not its id, so it works without any extra configuration.
 - When the visitor arrived from a Meta ad (`?fbclid=` in the form's URL),
   the click ID is sent as `fbc`, in the format of the Pixel's `_fbc` cookie.
-  If a Meta Pixel on the form page (e.g. loaded through GTM) has set the
-  `_fbp` / `_fbc` cookies, those are sent too. Like Google Ads click IDs,
+  If a Meta Pixel on the form page (e.g. loaded through GTM) — or, for an
+  embedded form, on the page around it — has set the `_fbp` / `_fbc` cookies,
+  those are sent too. Like Google Ads click IDs,
   this is captured only once cookie consent allows it; without consent the
   event is still sent, matched on IP, user agent and hashed email/phone.
 - Every event carries `event_id` = the submission's id, so a delivery the
@@ -76,8 +77,11 @@ URL. The embed code from the form's **Embed** tab (and the WordPress plugin
 since 1.1.0) therefore copies the page's `fbclid`, `gclid`/`gbraid`/`wbraid`
 and UTM parameters onto the iframe's URL, where the form captures them as on
 its direct link — see [Embedding](../embedding.md#campaign-parameters-utms-google-ads--meta-click-ids).
-An iframe pasted without that script gets no click IDs. Meta Pixel cookies
-(`_fbp`/`_fbc`) of the embedding page are not passed on.
+The same script answers the form's request, at submit and after its cookie
+consent, for the embedding page's Meta Pixel cookies (`_fbp`/`_fbc`), so a
+Pixel on your landing page improves the match of embedded leads too (embed
+codes from 0.55 on). An iframe pasted without that script gets no click IDs
+and no Pixel cookies.
 
 ## Deduplication with a Meta Pixel
 

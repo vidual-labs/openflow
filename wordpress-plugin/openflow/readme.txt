@@ -44,6 +44,7 @@ Search for "OpenFlow Form" in the block inserter.
 
 = 1.1.0 =
 * The embedded form receives the page's UTM parameters and ad click IDs (gclid, gbraid, wbraid, fbclid), so leads keep their campaign and reach the Google Ads / Meta conversion uploads. Done in the browser, so it works behind page caches.
+* At submit, and only after the form's cookie consent, the form gets the page's Meta Pixel cookies (_fbp/_fbc) for the Meta Conversions API; they are handed only to the form's own frame and never put in a URL.
 * The auto-resize listener only accepts messages from its own form frame, and only a sane numeric height.
 * Form slugs are limited to OpenFlow's own characters (a-z, 0-9, hyphen).
 

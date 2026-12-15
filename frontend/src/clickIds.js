@@ -45,16 +45,54 @@ function readCookie(name) {
 
 // At submit time, add Meta's _fbp / _fbc cookies when a Meta Pixel on this
 // page has set them (read now rather than on landing: the Pixel usually loads
-// only after consent). An _fbc cookie for the same fbclid wins, since it
-// holds the original click time; one for an older click doesn't.
-export function withMetaCookies(ids) {
+// only after consent). `host` holds the cookies of the page an embedded form
+// sits on (requestHostMetaCookies); they come first, since the Pixel runs on
+// that page, not inside the iframe. An _fbc cookie for the same fbclid wins,
+// since it holds the original click time; one for an older click doesn't.
+export function withMetaCookies(ids, host = {}) {
   const out = { ...ids };
-  const fbp = readCookie('_fbp');
+  const fbp = host.fbp || readCookie('_fbp');
   if (fbp) out.fbp = fbp;
-  const fbc = readCookie('_fbc');
-  if (fbc) {
-    const fbclid = ids.fbc ? ids.fbc.split('.').slice(3).join('.') : '';
-    if (!fbclid || fbc.endsWith(`.${fbclid}`) || fbc.includes(`.${fbclid}.`)) out.fbc = fbc;
-  }
+  const fbclid = ids.fbc ? ids.fbc.split('.').slice(3).join('.') : '';
+  const fbc = [host.fbc, readCookie('_fbc')]
+    .find(c => c && (!fbclid || c.endsWith(`.${fbclid}`) || c.includes(`.${fbclid}.`)));
+  if (fbc) out.fbc = fbc;
   return out;
+}
+
+const META_COOKIE_MAX_LENGTH = 500;
+
+// An embedded form can't read the cookies of the page around it, where a Meta
+// Pixel keeps _fbp / _fbc. The embed code (embedSnippet.js) answers this
+// request with them, only to the form's own frame and origin. Asked at submit
+// time, after cookie consent; an embed code without that answer (copied before
+// 0.55, or a bare iframe) just lets the wait run out, so this resolves to {}
+// after `timeoutMs` and never rejects.
+export function requestHostMetaCookies({ win = window, timeoutMs = 300 } = {}) {
+  return new Promise(resolve => {
+    if (!win.parent || win.parent === win) { resolve({}); return; }
+    const nonce = `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
+    let timer;
+    function done(result) {
+      clearTimeout(timer);
+      win.removeEventListener('message', onMessage);
+      resolve(result);
+    }
+    function onMessage(e) {
+      if (e.source !== win.parent || !e.data || e.data.type !== 'openflow-meta-cookies' || e.data.nonce !== nonce) return;
+      const cookies = {};
+      ['fbp', 'fbc'].forEach(key => {
+        const value = e.data[key];
+        if (typeof value === 'string' && value && value.length <= META_COOKIE_MAX_LENGTH) cookies[key] = value;
+      });
+      done(cookies);
+    }
+    win.addEventListener('message', onMessage);
+    timer = setTimeout(() => done({}), timeoutMs);
+    try {
+      win.parent.postMessage({ type: 'openflow-meta-cookies-request', nonce }, '*');
+    } catch {
+      done({});
+    }
+  });
 }
