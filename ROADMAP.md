@@ -154,7 +154,7 @@ take a sales slot (D1). All of this happens in-session, without scoring.
   http(s).
 
 ### OF-6 · Hidden fields, UTM capture & answer piping
-**Repo:** OpenFlow (capture) → lodgely (LG-6) · **Status:** partial (click ids and, since 0.50, `utm_*` are captured behind the cookie banner and stored flat in submission metadata; no `landing_url`/`referrer` attribution, no hidden fields, no piping; the WordPress plugin forwards no parameters) · **Effort:** M · **Depends on:** X-1
+**Repo:** OpenFlow (capture) → lodgely (LG-6) · **Status:** partial (click ids and, since 0.50, `utm_*` are captured behind the cookie banner and stored flat in submission metadata; no `landing_url`/`referrer` attribution, no hidden fields, no piping. Since 0.54 the Embed tab's code and the WordPress plugin 1.1.0 forward the host page's `utm_*`/`gclid`/`gbraid`/`wbraid`/`fbclid` to the iframe; hidden-field names will have to join that allowlist) · **Effort:** M · **Depends on:** X-1
 **Why:** without `utm_*` and partner or campaign ids, lodgely can't
 attribute OpenFlow leads to campaigns. Only Meta Lead Ads leads show up in
 per-campaign reporting today. Piping ("Thanks, {{first_name}}") lifts
@@ -169,7 +169,9 @@ completion.
   filled from same-named URL parameters and appear in answers, CSV, webhook
   and contract.
 - The WordPress shortcode, WPBakery element and Gutenberg block forward the
-  host page's query string to the iframe (allowlisted params only).
+  host page's query string to the iframe (allowlisted params only). *Done in
+  0.54 for UTMs and click ids (`frontend/src/embedSnippet.js`, plugin 1.1.0);
+  declared hidden fields still need adding to the list.*
 - `{{key}}` placeholders in question text, help text and end-screen text are
   replaced with earlier answers (escaped). A missing answer renders as empty.
 

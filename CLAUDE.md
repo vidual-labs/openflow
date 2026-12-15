@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **OpenFlow** is a source-available (PolyForm Noncommercial; the WordPress plugin stays GPL), self-hosted form builder for lead generation. It's a Typeform/Heyflow alternative with a multi-step form builder, conditional logic, integrations (webhooks, email, Google Sheets, Google Ads, Meta Conversions API), analytics, and a WordPress plugin. Planned work lives in `ROADMAP.md` (including the shared cross-repo contract with lodgely).
 
-**Current Version**: 0.53.0 (see CHANGELOG.md; the README version badge reads `backend/package.json` via shields.io)
+**Current Version**: 0.54.0 (see CHANGELOG.md; the README version badge reads `backend/package.json` via shields.io)
 
 ## Architecture
 
@@ -63,6 +63,7 @@ OpenFlow is a **full-stack application** with three main components:
   - `components/AnimatedBackground.jsx` — The form's animated backgrounds (CSS Waves/Aurora; canvas Gradient Wave, Gateway Flow, Flow). Legacy `bubbles`/`particles` values map to `gradientWave`/`gatewayFlow` via `normalizeBgAnimation`
   - `styles/global.css` — The admin look (since 0.47: a toned-down take on the promo video). Colour tokens for light/dark/auto at the top (`--bg`, `--card`, `--text`, `--text-light`, `--border`, `--border-strong`, `--accent-text`, …; inline styles across the pages use them, so restyle via tokens, not literals). System UI font (`--font`) and system mono (`--mono`, data only: numbers, keys, column heads); Space Grotesk only for the logo wordmark; it ships with the app (`styles/fonts.css` + `fonts/space-grotesk/`, Google's own variable woff2 files and @font-face rules, imported in `main.jsx`; public forms rely on it too). Never load fonts from Google or another CDN: no page may contact a third party for fonts. Page-wide admin rules (body font/size/background, `color-scheme`, `code`, focus ring) hang off `html.of-admin`, which `App.jsx` sets — see **Admin styles must never reach public forms** below. Purple only for the main button, active tab, focus, links and the purple-tinted sidebar (same in both themes). The sidebar and the page header share a vertical grid so the first menu item and the page title sit in the same 36px band — keep `.admin-sidebar`/`.admin-main` paddings, the 32px logo row and the 20px `.page-crumb` row in step
   - `locales.js` — Built-in respondent-facing UI strings (EN / DE)
+  - `embedSnippet.js` — The embed code of the Embed tab: the iframe plus a script that copies the host page's `utm_*`/`gclid`/`gbraid`/`wbraid`/`fbclid` onto the iframe's URL (an iframe can't see its parent's URL; without this embedded leads lose their campaign and the ad conversion uploads skip them) and the optional auto-resize listener. `FORWARDED_PARAMS` must match what `clickIds.js#captureTracking` reads; the same script lives in `docs/embedding.md` and the WordPress plugin's `openflow_generate_embed_html`. Tested by `frontend/tests/embedSnippet.test.js`
   - `autofill.js` — Browser-autofill (`autocomplete`) tokens per field + the editor's "Autofill tip" heuristic for Short Text fields
   - `clickIds.js` — Ad click-ID and UTM capture for FormView/EmbedView (gclid/gbraid/wbraid, `fbclid` → `fbc`, Meta Pixel `_fbp`/`_fbc` cookies, `utm_source/medium/campaign/term/content` via `captureTracking`), used only after cookie consent. Tested by `frontend/tests/clickIds.test.js` (`npm test`, `node --test`)
 - **API Client**: `api.js` — Wrapper for backend API calls. A `403 reauth_required` asks the registered handler (the `ReauthDialog`) for the password, then retries the request once (`fetchWithReauth`, also used by the blob backup download); cancel throws `reauth_cancelled`
@@ -72,6 +73,7 @@ OpenFlow is a **full-stack application** with three main components:
 - **Location**: `wordpress-plugin/openflow/`
 - **Features**: Shortcode `[openflow]`, WPBakery element, Gutenberg block
 - **Key Files**: `openflow.php`, `block.js`, `readme.txt`
+- **Campaign parameters**: the embed HTML forwards the page's UTMs / ad click IDs to the iframe in the browser (never from `$_GET`: page caches would freeze it), same list as `frontend/src/embedSnippet.js`
 - **Versioning**: The plugin carries its **own** version (`OPENFLOW_VERSION` in `openflow.php` + the `Stable tag` in `readme.txt`), independent of the app version
 
 ### Infrastructure
@@ -239,7 +241,7 @@ the security hardening (`securityHardening.test.js`), the GTM rules for signed-i
 non-admins (`gtmProtection.test.js`), sudo mode (`reauth.test.js`) and the spam filter (`spamProtection.test.js`). Suites that call a
 sudo-guarded route for its own sake confirm the password first with `confirmPassword()` from
 `tests/setup.js`.
-The only frontend tests are `frontend/tests/clickIds.test.js` (`cd frontend && npm test`, plain `node --test`) for the URL capture helpers; there is no UI test suite. UTM/click-ID persistence, the response filters, the CSV tracking/status columns, the Sheets tracking columns and the integration log are in `backend/tests/tracking.test.js`.
+The only frontend tests are `frontend/tests/clickIds.test.js` and `frontend/tests/embedSnippet.test.js` (`cd frontend && npm test`, plain `node --test`) for the URL capture helpers and the embed code's script; there is no UI test suite. UTM/click-ID persistence, the response filters, the CSV tracking/status columns, the Sheets tracking columns and the integration log are in `backend/tests/tracking.test.js`.
 
 ## Version Management
 

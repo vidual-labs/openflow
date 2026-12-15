@@ -2,35 +2,65 @@
 
 # Embedding & tracking
 
-## Simple iFrame
+The form's **Embed** tab hands out both snippets below, filled in for that
+form. Copy them from there.
+
+## iFrame
 
 ```html
-<iframe
+<iframe id="openflow-FORM_SLUG"
   src="https://your-domain.com/embed/FORM_SLUG"
-  width="100%" height="600"
-  frameborder="0"
-  style="border:none;border-radius:12px;">
-</iframe>
+  width="100%" height="600" frameborder="0"
+  style="border:none;border-radius:12px;"></iframe>
+<script>
+(function () {
+  var frame = document.getElementById('openflow-FORM_SLUG');
+  // Hand this page's campaign parameters (UTMs, ad click IDs) to the form.
+  var keys = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'gclid', 'gbraid', 'wbraid', 'fbclid'];
+  var page = new URLSearchParams(window.location.search), pass = new URLSearchParams();
+  keys.forEach(function (k) { var v = page.get(k); if (v) pass.set(k, v); });
+  if (frame && pass.toString()) frame.src = frame.src.split('?')[0] + '?' + pass.toString();
+})();
+</script>
 ```
+
+### Campaign parameters (UTMs, Google Ads / Meta click IDs)
+
+An iframe only sees its own URL, a bare `/embed/FORM_SLUG`. Without the
+script, a visitor arriving at `landing.example/?utm_source=google&gclid=…`
+submits without them: the response shows no source, and the Google Ads and
+Meta conversion uploads skip the lead. The script copies exactly these
+parameters from the page URL onto the iframe's URL (nothing else from the page
+URL is passed on), and only when the page has one, so an ordinary visit loads
+the form once. The form then treats them as on its own link: it captures them
+only after cookie consent when the form asks for consent.
+
+Keep the script right after the iframe. A plain `<iframe>` without it still
+works, just without the campaign data. The WordPress plugin does the same on
+its own (since plugin 1.1.0).
 
 ## iFrame with Auto-Resize
 
 ```html
-<iframe
-  id="openflow-form"
+<iframe id="openflow-FORM_SLUG"
   src="https://your-domain.com/embed/FORM_SLUG"
-  width="100%" height="600"
-  frameborder="0"
-  style="border:none;border-radius:12px;">
-</iframe>
+  width="100%" height="600" frameborder="0"
+  style="border:none;border-radius:12px;"></iframe>
 <script>
-window.addEventListener('message', function(e) {
-  var frame = document.getElementById('openflow-form');
+(function () {
+  var frame = document.getElementById('openflow-FORM_SLUG');
+  // Hand this page's campaign parameters (UTMs, ad click IDs) to the form.
+  var keys = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'gclid', 'gbraid', 'wbraid', 'fbclid'];
+  var page = new URLSearchParams(window.location.search), pass = new URLSearchParams();
+  keys.forEach(function (k) { var v = page.get(k); if (v) pass.set(k, v); });
+  if (frame && pass.toString()) frame.src = frame.src.split('?')[0] + '?' + pass.toString();
   // Only the form's own frame may resize it, and only to a sane height.
-  if (!frame || e.source !== frame.contentWindow || !e.data || e.data.type !== 'openflow-resize') return;
-  var h = parseInt(e.data.height, 10);
-  if (h > 0 && h < 20000) frame.style.height = h + 'px';
-});
+  window.addEventListener('message', function (e) {
+    if (!frame || e.source !== frame.contentWindow || !e.data || e.data.type !== 'openflow-resize') return;
+    var h = parseInt(e.data.height, 10);
+    if (h > 0 && h < 20000) frame.style.height = h + 'px';
+  });
+})();
 </script>
 ```
 

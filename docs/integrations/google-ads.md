@@ -74,7 +74,10 @@ conversion — a test submission has no genuine click ID).
 
 - OpenFlow captures `gclid`/`gbraid`/`wbraid` from the form's URL query
   string when the visitor lands on it, subject to the same cookie-consent
-  setting already used for Google Tag Manager.
+  setting already used for Google Tag Manager. On an **embedded** form the
+  click ID sits on the host page's URL: use the embed code from the form's
+  Embed tab (or the WordPress plugin, 1.1.0+), which passes it on to the
+  iframe — see [Embedding](../embedding.md#campaign-parameters-utms-google-ads--meta-click-ids).
 - A submission that arrives **without** one of these click IDs (i.e. an
   organic/direct visitor, not someone who clicked a Google ad) is skipped by
   this integration — there's nothing to attribute it to. Since 0.50 it is

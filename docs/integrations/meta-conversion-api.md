@@ -72,10 +72,12 @@ counts.
 ## Click IDs in embedded forms
 
 An embedded form runs in an iframe, which can't see the embedding page's
-URL — so an `fbclid` on the page hosting the iframe does not reach
-OpenFlow (the same holds for Google Ads' `gclid`). Click IDs are captured
-when visitors land on the form's direct link (`/f/<slug>` or its
-subdomain), or when the `fbclid` is part of the iframe's own `src`.
+URL. The embed code from the form's **Embed** tab (and the WordPress plugin
+since 1.1.0) therefore copies the page's `fbclid`, `gclid`/`gbraid`/`wbraid`
+and UTM parameters onto the iframe's URL, where the form captures them as on
+its direct link — see [Embedding](../embedding.md#campaign-parameters-utms-google-ads--meta-click-ids).
+An iframe pasted without that script gets no click IDs. Meta Pixel cookies
+(`_fbp`/`_fbc`) of the embedding page are not passed on.
 
 ## Deduplication with a Meta Pixel
 

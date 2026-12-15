@@ -3,7 +3,7 @@
  * Plugin Name: OpenFlow Form Embed
  * Plugin URI: https://github.com/vidual-labs/openflow
  * Description: Embed OpenFlow lead generation forms via shortcode or WPBakery element. Connect to your self-hosted OpenFlow instance.
- * Version: 1.0.1
+ * Version: 1.1.0
  * Author: OpenFlow
  * License: GPL-3.0-or-later
  * License URI: https://www.gnu.org/licenses/gpl-3.0.html
@@ -12,7 +12,7 @@
 
 if (!defined('ABSPATH')) exit;
 
-define('OPENFLOW_VERSION', '1.0.1');
+define('OPENFLOW_VERSION', '1.1.0');
 define('OPENFLOW_PLUGIN_DIR', plugin_dir_path(__FILE__));
 define('OPENFLOW_PLUGIN_URL', plugin_dir_url(__FILE__));
 
@@ -139,25 +139,39 @@ function openflow_shortcode_handler(array $atts): string
 
 function openflow_generate_embed_html(array $atts, string $server_url): string
 {
-    $slug = sanitize_text_field($atts['slug']);
+    // OpenFlow slugs are lowercase letters, digits and hyphens; anything else
+    // is dropped so the id is safe both in the attribute and in the script.
+    $slug = preg_replace('/[^a-z0-9-]/', '', strtolower(sanitize_text_field($atts['slug'])));
+    if ($slug === '') {
+        return '<!-- OpenFlow: Invalid form slug -->';
+    }
     $height = absint($atts['height']);
     $autoresize = $atts['autoresize'] === 'true';
-    $id = 'openflow-' . esc_attr($slug) . '-' . wp_rand(1000, 9999);
+    $id = 'openflow-' . $slug . '-' . wp_rand(1000, 9999);
     $src = esc_url($server_url . '/embed/' . $slug);
 
     $iframe = sprintf(
         '<iframe id="%s" src="%s" width="100%%" height="%d" frameborder="0" style="border:none;border-radius:12px;" loading="lazy" allow="clipboard-write"></iframe>',
-        $id,
+        esc_attr($id),
         $src,
         $height
     );
 
+    // The iframe's own URL is a bare /embed/<slug>, so the form would never
+    // see this page's campaign parameters. Copy the UTMs and ad click IDs from
+    // the page URL onto the iframe in the browser (not from $_GET here, which
+    // a page cache would freeze for every visitor); the form captures them
+    // after cookie consent, as on its own page. Keep the list in step with
+    // the app's frontend/src/embedSnippet.js.
+    $script = 'var f=document.getElementById(%1$s);'
+        . 'var k=["utm_source","utm_medium","utm_campaign","utm_term","utm_content","gclid","gbraid","wbraid","fbclid"];'
+        . 'var q=new URLSearchParams(window.location.search),p=new URLSearchParams();'
+        . 'k.forEach(function(n){var v=q.get(n);if(v)p.set(n,v);});'
+        . 'if(f&&p.toString())f.src=f.src.split("?")[0]+"?"+p.toString();';
     if ($autoresize) {
-        $iframe .= sprintf(
-            '<script>window.addEventListener("message",function(e){var f=document.getElementById("%s");if(!f||e.source!==f.contentWindow||!e.data||e.data.type!=="openflow-resize")return;var h=parseInt(e.data.height,10);if(h>0&&h<20000)f.style.height=h+"px";});</script>',
-            $id
-        );
+        $script .= 'window.addEventListener("message",function(e){if(!f||e.source!==f.contentWindow||!e.data||e.data.type!=="openflow-resize")return;var h=parseInt(e.data.height,10);if(h>0&&h<20000)f.style.height=h+"px";});';
     }
+    $iframe .= '<script>(function(){' . sprintf($script, wp_json_encode($id)) . '})();</script>';
 
     return $iframe;
 }
