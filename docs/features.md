@@ -51,7 +51,7 @@ Everything OpenFlow does, grouped. The [README](../README.md) has the short vers
 - **Per-Form Stats** — Detailed analytics for each form
 
 ## 🔌 Embedding & Tracking
-- **iframe Embed** — Drop forms into any landing page (with auto-resize)
+- **iframe Embed** — Drop forms into any landing page (with auto-resize); the embed code passes the page's UTMs and ad click IDs on to the form
 - **Editable URL Slug** — Rename a form's URL anytime (`/f/spring-launch` instead of the auto-generated 8-char code); old links keep working, and the browser is rewritten to the current URL
 - **Custom Subdomain** — Host each form on its own subdomain of a domain you control (e.g. `acme.forms.example.com`), backed by a single wildcard TLS cert
 - **🏷️ GTM Integration** — Google Tag Manager per form, with step and submit events

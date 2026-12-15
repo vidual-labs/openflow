@@ -61,13 +61,22 @@ async function enqueueAndAttempt(db, formId, formTitle, submissionId, data, step
     'SELECT * FROM integrations WHERE form_id = ? AND enabled = 1'
   ).all(formId);
 
-  for (const integration of integrations) {
+  // Every row is written before the first attempt: a crash or restart during
+  // integration #1 must not leave #2 without a row (the sweep could never
+  // find it). Rows stuck in 'pending' are picked up by the sweep.
+  const insert = db.prepare(
+    `INSERT INTO integration_deliveries (id, form_id, integration_id, submission_id, type, status)
+     VALUES (?, ?, ?, ?, ?, 'pending')`
+  );
+  // Synchronous, with no await in between: all rows exist before the first
+  // request goes out.
+  const queued = integrations.map(integration => {
     const deliveryId = uuid();
-    db.prepare(
-      `INSERT INTO integration_deliveries (id, form_id, integration_id, submission_id, type, status)
-       VALUES (?, ?, ?, ?, ?, 'pending')`
-    ).run(deliveryId, formId, integration.id, submissionId, integration.type);
+    insert.run(deliveryId, formId, integration.id, submissionId, integration.type);
+    return { deliveryId, integration };
+  });
 
+  for (const { deliveryId, integration } of queued) {
     await attemptDelivery(db, { id: deliveryId, integration, formId, formTitle, submissionId, data, steps, metadata });
   }
 }
@@ -202,35 +211,75 @@ function deleteDeliveriesForSubmission(db, submissionId) {
 // Background sweep: re-attempt any delivery whose retry time has arrived.
 // Re-parses the submission's stored data/steps so this works across process
 // restarts (the queue only lives in SQLite, not in memory).
+// Also picks up rows left 'pending' for more than STUCK_PENDING_MINUTES: an
+// attempt that never finished because the process stopped mid-request.
+const STUCK_PENDING_MINUTES = 10;
+
+// Takes a delivery row for one attempt: flips it to 'pending' only if it is
+// still in a state the caller may attempt (and, for the sweep, unchanged since
+// it was read). Whoever flips it sends; a concurrent sweep or "Retry now" on
+// the same row gets 0 changes and leaves it alone, so a lead goes out once.
+function claimDelivery(db, id, statuses, updatedAt) {
+  const placeholders = statuses.map(() => '?').join(',');
+  const sql = `UPDATE integration_deliveries SET status = 'pending', updated_at = datetime('now')
+               WHERE id = ? AND status IN (${placeholders})${updatedAt !== undefined ? ' AND updated_at = ?' : ''}`;
+  const args = updatedAt !== undefined ? [id, ...statuses, updatedAt] : [id, ...statuses];
+  return db.prepare(sql).run(...args).changes === 1;
+}
+
 async function processDueDeliveries(db) {
   const due = db.prepare(
     `SELECT d.*, s.data AS submission_data, s.metadata AS submission_metadata, f.title AS form_title, f.steps AS form_steps
      FROM integration_deliveries d
      JOIN submissions s ON s.id = d.submission_id
      JOIN forms f ON f.id = d.form_id
-     WHERE d.status = 'retrying' AND d.next_attempt_at <= datetime('now')`
+     WHERE (d.status = 'retrying' AND d.next_attempt_at <= datetime('now'))
+        OR (d.status = 'pending' AND d.updated_at <= datetime('now', '-${STUCK_PENDING_MINUTES} minutes'))`
   ).all();
 
+  // Each row on its own: one unreadable submission or one throwing
+  // integration must not stop every later retry, tick after tick.
   for (const row of due) {
-    const integration = db.prepare('SELECT * FROM integrations WHERE id = ?').get(row.integration_id);
-    if (!integration || !integration.enabled) {
-      db.prepare(
-        `UPDATE integration_deliveries SET status = 'dead', last_error = 'Integration was disabled or removed', updated_at = datetime('now') WHERE id = ?`
-      ).run(row.id);
-      continue;
+    try {
+      const integration = db.prepare('SELECT * FROM integrations WHERE id = ?').get(row.integration_id);
+      if (!integration || !integration.enabled) {
+        db.prepare(
+          `UPDATE integration_deliveries SET status = 'dead', last_error = 'Integration was disabled or removed', updated_at = datetime('now') WHERE id = ?`
+        ).run(row.id);
+        continue;
+      }
+      let data, steps, metadata;
+      try {
+        data = JSON.parse(row.submission_data);
+        steps = JSON.parse(row.form_steps);
+        metadata = JSON.parse(row.submission_metadata || '{}');
+      } catch {
+        db.prepare(
+          `UPDATE integration_deliveries SET status = 'dead', last_error = 'Stored submission is unreadable', updated_at = datetime('now') WHERE id = ?`
+        ).run(row.id);
+        continue;
+      }
+      if (!claimDelivery(db, row.id, [row.status], row.updated_at)) continue;
+      await attemptDelivery(db, {
+        id: row.id,
+        integration,
+        formId: row.form_id,
+        formTitle: row.form_title,
+        submissionId: row.submission_id,
+        data,
+        steps,
+        metadata,
+      });
+    } catch (err) {
+      logger.error('delivery_worker_row_failed', { deliveryId: row.id, error: err.message });
     }
-    await attemptDelivery(db, {
-      id: row.id,
-      integration,
-      formId: row.form_id,
-      formTitle: row.form_title,
-      submissionId: row.submission_id,
-      data: JSON.parse(row.submission_data),
-      steps: JSON.parse(row.form_steps),
-      metadata: JSON.parse(row.submission_metadata || '{}'),
-    });
   }
 }
+
+// Statuses a manual "Retry now" may re-send. A delivered ('success'), still
+// processing or skipped lead is never sent again, and one already being
+// attempted ('pending') is left to that attempt.
+const MANUALLY_RETRYABLE = ['retrying', 'dead', 'failed'];
 
 // Manual retry of a dead (or still-retrying) delivery, e.g. after the client
 // fixes their webhook endpoint.
@@ -247,15 +296,31 @@ async function retryDelivery(db, deliveryId) {
   const integration = db.prepare('SELECT * FROM integrations WHERE id = ?').get(row.integration_id);
   if (!integration) throw new Error('Integration no longer exists');
 
+  let data, steps, metadata;
+  try {
+    data = JSON.parse(row.submission_data);
+    steps = JSON.parse(row.form_steps);
+    metadata = JSON.parse(row.submission_metadata || '{}');
+  } catch {
+    throw new Error('Stored submission is unreadable');
+  }
+  if (!claimDelivery(db, row.id, MANUALLY_RETRYABLE)) {
+    const err = new Error(row.status === 'pending'
+      ? 'This delivery is being attempted right now'
+      : 'Only a failed or retrying delivery can be retried');
+    err.code = 'not_retryable';
+    throw err;
+  }
+
   await attemptDelivery(db, {
     id: row.id,
     integration,
     formId: row.form_id,
     formTitle: row.form_title,
     submissionId: row.submission_id,
-    data: JSON.parse(row.submission_data),
-    steps: JSON.parse(row.form_steps),
-    metadata: JSON.parse(row.submission_metadata || '{}'),
+    data,
+    steps,
+    metadata,
   });
   return db.prepare('SELECT * FROM integration_deliveries WHERE id = ?').get(deliveryId);
 }

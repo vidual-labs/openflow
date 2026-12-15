@@ -10,6 +10,17 @@ const { sessionFromCookie } = require('../middleware/auth');
 const { issueStartToken, verifyStartToken } = require('../models/formStartToken');
 const { assessSubmission, spamFilterEnabled } = require('../utils/spamCheck');
 
+
+// See the size checks in POST /form/:slug/submit. The upload cap is the
+// renderer's MAX_UPLOAD_MB (FormRenderer.jsx): what still fits a 50 MB body
+// once base64-encoded.
+const MAX_UPLOAD_MB = 37;
+const MAX_ANSWER_CHARS = 100000;
+const MAX_TEXT_ANSWERS_CHARS = 1000000;
+function maxUploadBytes(maxSizeMB) {
+  const configured = Number(maxSizeMB) > 0 ? Number(maxSizeMB) : 10;
+  return Math.min(configured, MAX_UPLOAD_MB) * 1024 * 1024;
+}
 const router = Router();
 
 const { sanitizeTracking } = require('../utils/tracking');
@@ -158,6 +169,37 @@ router.post('/form/:slug/submit', asyncHandler(async (req, res) => {
   // webhook.
   for (const key of Object.keys(data)) {
     if (!visibleFieldIds.has(key) && key !== '_consent') delete data[key];
+  }
+
+  // Size limits. The body parser takes 50 MB so file uploads fit, but only a
+  // File Upload answer may use that room, and only up to its field's own limit
+  // (the renderer enforces the same; anyone posting directly must too). Any
+  // other answer is capped, so the endpoint can't be used to fill the disk,
+  // the backups and every connected webhook.
+  const fieldsById = new Map(flattenFields(steps).map(f => [f.id, f]));
+  let textBytes = 0;
+  for (const [key, value] of Object.entries(data)) {
+    const field = fieldsById.get(key);
+    if (field && field.type === 'file-upload') {
+      if (value === undefined || value === null || value === '') continue;
+      if (!value || typeof value !== 'object' || Array.isArray(value)
+        || typeof value.name !== 'string' || typeof value.data !== 'string' || !value.data.startsWith('data:')
+        || value.name.length > 255 || String(value.type ?? '').length > 255) {
+        return res.status(400).json({ error: `Field "${field.label || field.id}" must be an uploaded file` });
+      }
+      const comma = value.data.indexOf(',');
+      const padding = value.data.endsWith('==') ? 2 : (value.data.endsWith('=') ? 1 : 0);
+      const bytes = comma < 0 ? Infinity : Math.floor((value.data.length - comma - 1) * 3 / 4) - padding;
+      if (bytes > maxUploadBytes(field.maxSizeMB)) {
+        return res.status(413).json({ error: `The file for "${field.label || field.id}" is too large` });
+      }
+      continue;
+    }
+    const size = JSON.stringify(value ?? null).length;
+    textBytes += size;
+    if (size > MAX_ANSWER_CHARS || textBytes > MAX_TEXT_ANSWERS_CHARS) {
+      return res.status(413).json({ error: 'This answer is too long' });
+    }
   }
 
   // GDPR consent is enforced here too, not only in the renderer: a form that

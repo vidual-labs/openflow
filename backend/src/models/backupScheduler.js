@@ -69,7 +69,14 @@ function startBackupScheduler(db) {
     logger.info('scheduled_backups_disabled');
     return null;
   }
-  const intervalHours = Number(process.env.BACKUP_INTERVAL_HOURS) > 0 ? Number(process.env.BACKUP_INTERVAL_HOURS) : 24;
+  // setInterval takes at most 2^31-1 ms (~24.8 days); a longer delay is
+  // silently treated as 1 ms, which would write a backup continuously.
+  const MAX_INTERVAL_HOURS = 24 * 24;
+  const configuredHours = Number(process.env.BACKUP_INTERVAL_HOURS) > 0 ? Number(process.env.BACKUP_INTERVAL_HOURS) : 24;
+  const intervalHours = Math.min(configuredHours, MAX_INTERVAL_HOURS);
+  if (configuredHours > MAX_INTERVAL_HOURS) {
+    logger.warn('backup_interval_capped', { configuredHours, intervalHours });
+  }
   const retentionCount = Number(process.env.BACKUP_RETENTION_COUNT) > 0 ? Number(process.env.BACKUP_RETENTION_COUNT) : 14;
 
   const run = () => {

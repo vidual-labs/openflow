@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useParams, Link } from 'react-router';
 import { PageNotice } from '../components/AdminUI';
 import { api } from '../api';
+import { embedSnippet } from '../embedSnippet';
 import IntegrationsPanel from '../components/IntegrationsPanel';
 import { toRgbTriplet, MAX_UPLOAD_MB } from '../components/FormRenderer';
 import AnimatedBackground, { normalizeBgAnimation } from '../components/AnimatedBackground';
@@ -158,10 +159,15 @@ export default function FormEditor({ isAdmin = false }) {
       published: form.published,
       ...updates,
     };
+    const sent = snapshotOf({ ...form, ...updates });
     try {
       const { form: updated } = await api.updateForm(id, payload);
       savedSnapshotRef.current = snapshotOf(updated);
-      setForm(updated);
+      // Edits typed while the save was on its way stay (and keep the form
+      // dirty); only an unchanged form takes the server's copy whole.
+      setForm(prev => (snapshotOf(prev) === sent
+        ? updated
+        : { ...prev, slug: updated.slug, published: updated.published }));
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
     } catch (err) {
@@ -477,9 +483,9 @@ export default function FormEditor({ isAdmin = false }) {
             <div className="cols-6" style={{ display: 'grid', gap: 12 }}>
               {[
                 { value: 'none', label: 'None', preview: '⊘' },
-                { value: 'waves', label: 'Waves', preview: '🌊' },
-                { value: 'gradientWave', label: 'Gradient Wave', preview: '🌈' },
-                { value: 'aurora', label: 'Aurora', preview: '🌌' },
+                { value: 'waves', label: 'Waves', preview: '∿' },
+                { value: 'gradientWave', label: 'Gradient Wave', preview: '◐' },
+                { value: 'aurora', label: 'Aurora', preview: '≈' },
                 { value: 'gatewayFlow', label: 'Gateway Flow', preview: '✦' },
                 { value: 'flow', label: 'Flow', preview: '≋' },
               ].map(bg => {
@@ -921,20 +927,18 @@ export default function FormEditor({ isAdmin = false }) {
           </div>
 
           <div className="input-group">
-            <label>iFrame Embed Code</label>
-            <textarea className="input" readOnly rows={4} value={`<iframe src="${baseUrl}/embed/${form.slug}" width="100%" height="600" frameborder="0" style="border:none;border-radius:12px;"></iframe>`} onClick={e => { e.target.select(); navigator.clipboard?.writeText(e.target.value); }} />
+            <label htmlFor="embed-code">iFrame Embed Code</label>
+            <textarea id="embed-code" className="input" readOnly rows={9} value={embedSnippet({ baseUrl, slug: form.slug })} onClick={e => { e.target.select(); navigator.clipboard?.writeText(e.target.value); }} />
+            <small style={{ color: 'var(--text-light)', fontSize: 12 }}>
+              The script passes the page's UTM parameters and ad click IDs (gclid, gbraid, wbraid, fbclid) on to the form, so
+              leads from an embedded form keep their campaign and reach the Google Ads / Meta conversion uploads.
+              Keep it right after the iframe.
+            </small>
           </div>
 
           <div className="input-group">
-            <label>iFrame with Auto-Resize</label>
-            <textarea className="input" readOnly rows={8} value={`<iframe id="openflow-${form.slug}" src="${baseUrl}/embed/${form.slug}" width="100%" height="600" frameborder="0" style="border:none;border-radius:12px;"></iframe>
-<script>
-window.addEventListener('message', function(e) {
-  if (e.data && e.data.type === 'openflow-resize') {
-    document.getElementById('openflow-${form.slug}').style.height = e.data.height + 'px';
-  }
-});
-</script>`} onClick={e => { e.target.select(); navigator.clipboard?.writeText(e.target.value); }} />
+            <label htmlFor="embed-code-resize">iFrame with Auto-Resize</label>
+            <textarea id="embed-code-resize" className="input" readOnly rows={15} value={embedSnippet({ baseUrl, slug: form.slug, autoResize: true })} onClick={e => { e.target.select(); navigator.clipboard?.writeText(e.target.value); }} />
           </div>
 
           {form.published ? (
@@ -1572,7 +1576,7 @@ function AutofillEditor({ field, onChange }) {
       {suggestion && (
         <div style={{ marginTop: 12, padding: 12, borderRadius: 10, border: '1px solid rgba(253,203,110,0.8)', background: 'rgba(253,203,110,0.12)', fontSize: 13 }}>
           <div style={{ marginBottom: 8 }}>
-            💡 {suggestion.kind === 'type' ? (
+            <strong>Tip:</strong> {suggestion.kind === 'type' ? (
               <>This looks like a <strong>{suggestion.label.toLowerCase()}</strong> question. Use the <strong>{suggestion.label}</strong> field type so browsers can prefill it from the visitor's saved details, mobile devices show the right keyboard, and the answer is validated.</>
             ) : (
               <>This looks like a <strong>{textAutofillLabel(suggestion.token).toLowerCase()}</strong> field. Let browsers prefill it from the visitor's saved details. Contact fields that need typing are where most visitors drop off.</>
@@ -2014,7 +2018,7 @@ function ImageSelectEditor({ options, onChange }) {
               >
                 {optObj.icon || optObj.image ? (
                   optObj.image ? <img src={optObj.image} alt="" style={{ width: 32, height: 32, objectFit: 'contain' }} /> : optObj.icon
-                ) : '➕'}
+                ) : '+'}
               </button>
 
               {/* Label + value */}

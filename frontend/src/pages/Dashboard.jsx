@@ -58,7 +58,7 @@ export default function Dashboard() {
         return;
       }
     } else {
-      if (!confirm('Are you sure you want to delete this form?')) return;
+      if (!confirm('Delete this form? Its responses and integrations are deleted with it. This cannot be undone.')) return;
     }
     try {
       await api.deleteForm(id);

@@ -49,11 +49,54 @@ export function PageHeader({ title, subtitle, backTo, backLabel = '← Back', cr
 
 export function Alert({ type = 'error', children, style }) {
   if (!children) return null;
-  return <div className={`alert alert-${type}`} style={style}>{children}</div>;
+  // Announced by screen readers: errors at once, other notices politely.
+  return <div className={`alert alert-${type}`} role={type === 'error' ? 'alert' : 'status'} style={style}>{children}</div>;
 }
 
 export function Loading({ label = 'Loading…' }) {
-  return <div className="loading-state">{label}</div>;
+  return <div className="loading-state" role="status">{label}</div>;
+}
+
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/**
+ * Modal focus handling for an admin dialog: while `active`, Tab and
+ * Shift+Tab cycle inside the element behind `ref`, and when it closes focus
+ * goes back to whatever had it before (the button that opened it).
+ */
+export function useDialogFocus(ref, active = true) {
+  // Remembered during render, before the dialog commits: by the time an
+  // effect runs, an autoFocus control inside the dialog already has focus.
+  const openerRef = React.useRef(null);
+  if (!active) openerRef.current = null;
+  else if (openerRef.current === null && typeof document !== 'undefined') openerRef.current = document.activeElement;
+
+  React.useEffect(() => {
+    if (!active) return undefined;
+    const opener = openerRef.current;
+    const onKey = (e) => {
+      if (e.key !== 'Tab' || !ref.current) return;
+      const items = [...ref.current.querySelectorAll(FOCUSABLE)].filter(el => el.offsetParent !== null);
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (!ref.current.contains(document.activeElement)) {
+        e.preventDefault();
+        first.focus();
+      } else if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      if (opener && typeof opener.focus === 'function' && document.contains(opener)) opener.focus();
+    };
+  }, [ref, active]);
 }
 
 export function EmptyState({ title, message, children }) {
@@ -81,6 +124,8 @@ export function ReauthDialog() {
   const [busy, setBusy] = React.useState(false);
   const resolveRef = React.useRef(null);
   const inputRef = React.useRef(null);
+  const dialogRef = React.useRef(null);
+  useDialogFocus(dialogRef, open);
 
   React.useEffect(() => {
     setReauthHandler(() => new Promise((resolve) => {
@@ -126,6 +171,7 @@ export function ReauthDialog() {
   return (
     <div className="reauth-backdrop" onKeyDown={(e) => { if (e.key === 'Escape') finish(false); }}>
       <form
+        ref={dialogRef}
         className="card reauth-dialog"
         role="dialog"
         aria-modal="true"

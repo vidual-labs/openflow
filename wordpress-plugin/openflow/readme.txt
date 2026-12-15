@@ -3,7 +3,7 @@ Contributors: openflow
 Tags: forms, lead generation, typeform, embed, iframe
 Requires at least: 5.0
 Tested up to: 6.7
-Stable tag: 1.0.0
+Stable tag: 1.1.0
 Requires PHP: 7.4
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
@@ -41,6 +41,11 @@ Add the "OpenFlow Form" element from the Content category.
 Search for "OpenFlow Form" in the block inserter.
 
 == Changelog ==
+
+= 1.1.0 =
+* The embedded form receives the page's UTM parameters and ad click IDs (gclid, gbraid, wbraid, fbclid), so leads keep their campaign and reach the Google Ads / Meta conversion uploads. Done in the browser, so it works behind page caches.
+* The auto-resize listener only accepts messages from its own form frame, and only a sane numeric height.
+* Form slugs are limited to OpenFlow's own characters (a-z, 0-9, hyphen).
 
 = 1.0.0 =
 * Initial release

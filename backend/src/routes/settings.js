@@ -20,7 +20,8 @@ function isLandingPageEnabled() {
 
 function getSetting(db, key) {
   const row = db.prepare('SELECT value FROM site_settings WHERE key = ?').get(key);
-  return row ? JSON.parse(row.value) : null;
+  if (!row) return null;
+  try { return JSON.parse(row.value); } catch { return null; }
 }
 
 // GET /api/settings — public, so it returns only the publicly editable keys.
@@ -30,8 +31,9 @@ router.get('/', (req, res) => {
   const db = getDb();
   const rows = db.prepare(`SELECT key, value FROM site_settings WHERE key IN (${ALLOWED_KEYS.map(() => '?').join(', ')})`).all(...ALLOWED_KEYS);
   const settings = {};
+  // One damaged row must not break the logged-out screen, which reads this.
   for (const row of rows) {
-    settings[row.key] = JSON.parse(row.value);
+    try { settings[row.key] = JSON.parse(row.value); } catch { /* skip */ }
   }
   // Expose the operator-configured primary host so the form editor can render
   // a correct subdomain preview ("<your-subdomain>.openflow.example.com").

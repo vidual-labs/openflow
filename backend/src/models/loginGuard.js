@@ -69,4 +69,25 @@ function clearFailures(email) {
   getDb().prepare('DELETE FROM login_failures WHERE email = ?').run(key(email));
 }
 
-module.exports = { lockMinutes, lockStatus, recordFailure, clearFailures };
+// Password checks in flight, per key. The lockout and the throttles count
+// failures only once bcrypt has answered (~300 ms), so without this a burst
+// of parallel requests would all pass the "locked?" check first and get far
+// more than five guesses per lock. A key at its limit is refused (429) until
+// a check finishes; the failure is recorded synchronously right after the
+// compare, before the slot is free again. In memory, like rateLimit.js.
+const inFlight = new Map();
+
+function beginAttempt(k, max = 1) {
+  const n = inFlight.get(k) || 0;
+  if (n >= max) return false;
+  inFlight.set(k, n + 1);
+  return true;
+}
+
+function endAttempt(k) {
+  const n = (inFlight.get(k) || 1) - 1;
+  if (n <= 0) inFlight.delete(k);
+  else inFlight.set(k, n);
+}
+
+module.exports = { lockMinutes, lockStatus, recordFailure, clearFailures, beginAttempt, endAttempt };

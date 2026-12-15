@@ -75,7 +75,7 @@ Environment variables (in `.env` or docker-compose):
 | `OPENFLOW_VERSION` | `latest` | 🐳 Image tag `docker-compose.yml` pulls (e.g. `0.31.0` to pin a version instead of always tracking `latest`) |
 | `BACKUP_ENABLED` | `true` | ⏰ Set to `false` to disable the scheduled backup job |
 | `BACKUP_DIR` | `/app/backups` (from `docker-compose.yml`; otherwise a `backups/` folder next to `DB_PATH`) | 📁 Where scheduled backups are written (point at a separate volume for real off-box protection) |
-| `BACKUP_INTERVAL_HOURS` | `24` | ⏱️ How often to write a scheduled backup |
+| `BACKUP_INTERVAL_HOURS` | `24` | ⏱️ How often to write a scheduled backup (at most 576, i.e. 24 days) |
 | `BACKUP_RETENTION_COUNT` | `14` | 🗑️ How many scheduled backups to keep before pruning the oldest |
 
 > 💾 `docker-compose.yml` bind-mounts `./backups` on the host into the container, deliberately **outside** the `db-data` volume — so wiping or losing that volume doesn't take the backups with it. Copy `./backups` off the host regularly for real disaster recovery.

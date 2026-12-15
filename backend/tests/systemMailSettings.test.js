@@ -83,6 +83,19 @@ describe('System e-mail settings (admin UI)', () => {
     expect(systemMail.mailConfig().auth.pass).toBe('');
   });
 
+  it('never sends the stored password to a new host: changing the host needs it again', async () => {
+    await admin.put('/api/admin/mail').send(SETTINGS);
+    const { password, ...withoutPassword } = SETTINGS;
+    const moved = await admin.put('/api/admin/mail').send({ ...withoutPassword, host: 'attacker.example' });
+    expect(moved.status).toBe(400);
+    expect(moved.body.code).toBe('password_required');
+    expect(systemMail.mailConfig()).toMatchObject({ host: 'smtp.example.com', auth: { pass: 's3cret-smtp-pass' } });
+
+    const withPassword = await admin.put('/api/admin/mail').send({ ...withoutPassword, host: 'smtp2.example.com', password: 'other-pass' });
+    expect(withPassword.status).toBe(200);
+    expect(systemMail.mailConfig()).toMatchObject({ host: 'smtp2.example.com', auth: { pass: 'other-pass' } });
+  });
+
   it('does not save settings the mail server rejects, unless told to', async () => {
     verifyError = '535 Authentication failed';
     const res = await admin.put('/api/admin/mail').send(SETTINGS);

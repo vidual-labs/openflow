@@ -75,7 +75,19 @@ router.post('/confirm-password', asyncHandler(async (req, res) => {
     return res.status(401).json({ error: 'That password is not correct.', code: 'wrong_password' });
   }
 
-  const { ok } = await verifyPassword(password, user.password_hash);
+  // One check at a time per account (see loginGuard.beginAttempt): a burst of
+  // parallel guesses must not all pass the checks above before the first
+  // failure is recorded.
+  const flight = `confirm-password:${user.id}`;
+  if (!loginGuard.beginAttempt(flight)) {
+    return res.status(429).json({ error: 'Your password is already being checked. Try again in a moment.' });
+  }
+  let ok;
+  try {
+    ({ ok } = await verifyPassword(password, user.password_hash));
+  } finally {
+    loginGuard.endAttempt(flight);
+  }
   if (!ok) {
     checkRateLimit(rateKey, 10, 15 * 60);
     const failure = loginGuard.recordFailure(user.email);

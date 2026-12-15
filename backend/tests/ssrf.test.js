@@ -1,5 +1,5 @@
 const dns = require('dns').promises;
-const { assertSafeUrl, parseHostList } = require('../src/utils/ssrf');
+const { assertSafeUrl, parseHostList, isPrivateIp, isLinkLocalOrUnspecified } = require('../src/utils/ssrf');
 
 // Resolve names from a fixed table instead of real DNS.
 const TABLE = {
@@ -98,5 +98,38 @@ describe('parseHostList', () => {
   it('is empty for an unset value', () => {
     expect(parseHostList(undefined)).toEqual([]);
     expect(parseHostList('')).toEqual([]);
+  });
+});
+
+describe('IPv6 forms of internal addresses', () => {
+  it('treats every spelling of an embedded private IPv4 address as private', () => {
+    for (const ip of [
+      '::ffff:127.0.0.1', '::ffff:7f00:1', '0:0:0:0:0:ffff:7f00:1', '::ffff:0:7f00:1',
+      '::127.0.0.1', '::7f00:1', '64:ff9b::a9fe:a9fe', '2002:7f00:1::', '::ffff:a00:1',
+    ]) expect([ip, isPrivateIp(ip)]).toEqual([ip, true]);
+  });
+
+  it('treats internal IPv6 ranges as private', () => {
+    for (const ip of ['::', '::1', 'fd00::1', 'fc00::1', 'fe80::1', 'fe90::1', 'febf::1', 'fec0::1', 'ff02::1', '2001:db8::1']) {
+      expect([ip, isPrivateIp(ip)]).toEqual([ip, true]);
+    }
+  });
+
+  it('leaves public IPv6 and IPv4-mapped public addresses public', () => {
+    for (const ip of ['2606:4700::1111', '2a00:1450:4001::200e', '::ffff:8.8.8.8']) {
+      expect([ip, isPrivateIp(ip)]).toEqual([ip, false]);
+    }
+  });
+
+  it('spots the metadata service behind an IPv6 spelling as link-local', () => {
+    for (const ip of ['::ffff:a9fe:a9fe', '::ffff:169.254.169.254', '64:ff9b::a9fe:a9fe', 'fe90::1']) {
+      expect([ip, isLinkLocalOrUnspecified(ip)]).toEqual([ip, true]);
+    }
+    expect(isLinkLocalOrUnspecified('::ffff:7f00:1')).toBe(false);
+  });
+
+  it('refuses an IPv6 literal URL that maps to loopback', async () => {
+    await expect(assertSafeUrl('http://[::ffff:127.0.0.1]:8080/')).rejects.toThrow(/private/);
+    await expect(assertSafeUrl('http://[::ffff:a9fe:a9fe]/')).rejects.toThrow(/private/);
   });
 });

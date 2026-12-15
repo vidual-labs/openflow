@@ -53,6 +53,17 @@ function authMiddleware(req, res, next) {
   if (!session) {
     return res.status(401).json({ error: 'Invalid token' });
   }
+  // The session cookie is SameSite=Lax, so a page on the same site (a
+  // per-form subdomain running a GTM container, say) can still send it with a
+  // simple POST — no preflight needed for a text/plain or form body. Browsers
+  // say where a request came from in Sec-Fetch-Site; anything but the admin's
+  // own origin may read (GET), never change. Clients that send no such header
+  // (API clients, older browsers) are unaffected.
+  const fetchSite = req.headers['sec-fetch-site'];
+  if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS'
+    && typeof fetchSite === 'string' && fetchSite !== 'same-origin' && fetchSite !== 'none') {
+    return res.status(403).json({ error: 'Cross-site request refused', code: 'cross_site' });
+  }
   req.userId = session.user_id;
   req.sessionId = session.id;
   req.sessionReauthAt = session.reauth_at || null;

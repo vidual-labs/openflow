@@ -279,6 +279,27 @@ async function runGoogleSheetsAppsScript(config, formId, formTitle, data, steps,
 // Google Sheets (Service Account)
 // ──────────────────────────────────────────
 
+// Only a plain service-account key is accepted, and only its e-mail and
+// private key are used. GoogleAuth({ credentials }) honours every other
+// credential type too ("external_account" reads a local file or URL named in
+// the JSON and posts it to a token_url of the JSON's choosing,
+// "universe_domain" redirects the API calls), which would let any form owner
+// read server files (the encryption key) or reach internal hosts.
+function parseServiceAccountKey(credentialsJson) {
+  let credentials;
+  try {
+    credentials = typeof credentialsJson === 'string' ? JSON.parse(credentialsJson) : credentialsJson;
+  } catch {
+    throw new Error('Invalid credentials JSON');
+  }
+  if (!credentials || typeof credentials !== 'object' || credentials.type !== 'service_account'
+    || typeof credentials.client_email !== 'string' || !credentials.client_email
+    || typeof credentials.private_key !== 'string' || !credentials.private_key) {
+    throw new Error('Credentials must be a Google service-account JSON key');
+  }
+  return { client_email: credentials.client_email, private_key: credentials.private_key };
+}
+
 async function runGoogleSheets(config, formId, data, steps, metadata = {}) {
   const { credentials_json, spreadsheet_id, sheet_name = 'Sheet1' } = config;
 
@@ -286,15 +307,11 @@ async function runGoogleSheets(config, formId, data, steps, metadata = {}) {
     throw new Error('Google credentials and spreadsheet ID are required');
   }
 
-  let credentials;
-  try {
-    credentials = typeof credentials_json === 'string' ? JSON.parse(credentials_json) : credentials_json;
-  } catch {
-    throw new Error('Invalid credentials JSON');
-  }
-
-  const auth = new google.auth.GoogleAuth({
-    credentials,
+  const credentials = parseServiceAccountKey(credentials_json);
+  // JWT signs with the key and talks to Google's fixed token endpoint only.
+  const auth = new google.auth.JWT({
+    email: credentials.client_email,
+    key: credentials.private_key,
     scopes: ['https://www.googleapis.com/auth/spreadsheets'],
   });
 
@@ -615,5 +632,5 @@ async function testMetaConversionApiCredentials(config) {
 
 module.exports = {
   runIntegrations, runIntegration, testGoogleAdsCredentials, testMetaConversionApiCredentials, smtpTarget,
-  checkGoogleAdsRequestStatus, SkipDelivery,
+  checkGoogleAdsRequestStatus, SkipDelivery, parseServiceAccountKey,
 };

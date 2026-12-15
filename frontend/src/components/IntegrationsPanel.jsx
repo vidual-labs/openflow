@@ -2,6 +2,11 @@ import React, { useState, useEffect, useRef } from 'react';
 import { api } from '../api';
 import { flattenFields } from '../utils/steps';
 
+// The operator-facing name of a stored integration type (google_ads_conversion → "Google Ads …").
+function integrationLabel(type) {
+  return (INTEGRATION_TYPES.find(t => t.value === type) || {}).label || type;
+}
+
 const INTEGRATION_TYPES = [
   { value: 'webhook', label: 'Webhook', glyph: '{ }', description: 'Send submission data to any URL' },
   { value: 'email', label: 'Email Notification', glyph: '@', description: 'Send email on each submission' },
@@ -193,6 +198,7 @@ export default function IntegrationsPanel({ formId, steps = [] }) {
             </button>
           </div>
           {showDeliveries && (
+            <div style={{ overflowX: 'auto' }}>
             <table style={{ width: '100%', marginTop: 12, fontSize: 13, borderCollapse: 'collapse' }}>
               <thead>
                 <tr style={{ textAlign: 'left', color: 'var(--text-light)' }}>
@@ -206,7 +212,7 @@ export default function IntegrationsPanel({ formId, steps = [] }) {
               <tbody>
                 {failedDeliveries.map(d => (
                   <tr key={d.id} style={{ borderTop: '1px solid var(--border)' }}>
-                    <td style={{ padding: '4px 8px' }}>{d.type}</td>
+                    <td style={{ padding: '4px 8px' }}>{integrationLabel(d.type)}</td>
                     <td style={{ padding: '4px 8px' }}>{d.status === 'dead' ? 'Failed (gave up)' : d.status === 'failed' ? 'Rejected' : 'Retrying'}</td>
                     <td style={{ padding: '4px 8px' }}>{d.attempts}</td>
                     <td style={{ padding: '4px 8px', color: 'var(--danger)' }}>{d.last_error || '-'}</td>
@@ -219,6 +225,7 @@ export default function IntegrationsPanel({ formId, steps = [] }) {
                 ))}
               </tbody>
             </table>
+            </div>
           )}
         </div>
       )}
@@ -275,7 +282,7 @@ export default function IntegrationsPanel({ formId, steps = [] }) {
           </div>
 
           {testResult && testResult.id === integration.id && (
-            <div style={{
+            <div role="status" style={{
               padding: '8px 12px', marginBottom: 16, borderRadius: 8, fontSize: 13,
               background: `color-mix(in srgb, var(${testResult.ok ? '--success' : '--danger'}) 10%, transparent)`,
               color: testResult.ok ? 'var(--success)' : 'var(--danger)',
@@ -342,7 +349,7 @@ function SecretInput({ secret, onSave, placeholder, multiline = false }) {
       )}
       {isSet && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4, fontSize: 12, color: 'var(--text-light)' }}>
-          <span>🔒 Stored encrypted — not shown again</span>
+          <span>Stored encrypted — not shown again</span>
           <button type="button" className="btn btn-sm btn-secondary" onClick={() => onSave(null)}>Remove</button>
         </div>
       )}

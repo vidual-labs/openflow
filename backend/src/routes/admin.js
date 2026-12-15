@@ -56,8 +56,15 @@ router.put('/mail', asyncHandler(async (req, res) => {
 
   // Password: omitted keeps the stored one, '' / null clears it.
   const previous = readStoredSettings() || {};
+  const passwordSent = Object.prototype.hasOwnProperty.call(body, 'password');
+  // The stored password only ever goes back to the server it was saved for:
+  // a new host must come with the password again, or anyone riding an admin
+  // session could have it sent to (and the login codes relayed by) their own.
+  if (previous.pass && !passwordSent && host.toLowerCase() !== String(previous.host || '').toLowerCase()) {
+    return res.status(400).json({ error: 'Re-enter the password when changing the mail server.', code: 'password_required' });
+  }
   let pass = previous.pass || '';
-  if (Object.prototype.hasOwnProperty.call(body, 'password')) {
+  if (passwordSent) {
     if (body.password === null || body.password === '') pass = '';
     else if (typeof body.password === 'string') pass = body.password;
   }
