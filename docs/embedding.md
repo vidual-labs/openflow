@@ -57,7 +57,7 @@ integration then matches the lead with them.
 Keep the script right after the iframe. A plain `<iframe>` without it still
 works, just without the campaign data (the form waits about 0.3 s for an
 answer at submit, then sends without the cookies). The WordPress plugin does
-the same on its own (since plugin 1.1.0).
+the same on its own (since plugin 1.1.0; the Pixel cookies since 1.2.0).
 
 ## iFrame with Auto-Resize
 

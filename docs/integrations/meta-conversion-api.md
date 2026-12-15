@@ -80,7 +80,7 @@ its direct link — see [Embedding](../embedding.md#campaign-parameters-utms-goo
 The same script answers the form's request, at submit and after its cookie
 consent, for the embedding page's Meta Pixel cookies (`_fbp`/`_fbc`), so a
 Pixel on your landing page improves the match of embedded leads too (embed
-codes from 0.55 on). An iframe pasted without that script gets no click IDs
+codes from 0.55 on, WordPress plugin 1.2.0). An iframe pasted without that script gets no click IDs
 and no Pixel cookies.
 
 ## Deduplication with a Meta Pixel

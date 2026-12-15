@@ -3,7 +3,7 @@
  * Plugin Name: OpenFlow Form Embed
  * Plugin URI: https://github.com/vidual-labs/openflow
  * Description: Embed OpenFlow lead generation forms via shortcode or WPBakery element. Connect to your self-hosted OpenFlow instance.
- * Version: 1.1.0
+ * Version: 1.2.0
  * Author: OpenFlow
  * License: GPL-3.0-or-later
  * License URI: https://www.gnu.org/licenses/gpl-3.0.html
@@ -12,7 +12,7 @@
 
 if (!defined('ABSPATH')) exit;
 
-define('OPENFLOW_VERSION', '1.1.0');
+define('OPENFLOW_VERSION', '1.2.0');
 define('OPENFLOW_PLUGIN_DIR', plugin_dir_path(__FILE__));
 define('OPENFLOW_PLUGIN_URL', plugin_dir_url(__FILE__));
 

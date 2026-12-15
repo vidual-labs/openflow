@@ -14,7 +14,7 @@ All notable changes to OpenFlow are documented in this file.
   code without the answer (older ones, a bare iframe) costs at most a 0.3 s
   wait at submit. Form side `clickIds.js#requestHostMetaCookies`, answer in
   `embedSnippet.js`, both tested; documented in `docs/embedding.md`.
-- WordPress plugin 1.1.0 (not yet released) answers the same request.
+- **WordPress plugin 1.2.0** answers the same request.
 
 ### Note
 - Replace embed codes copied before 0.55 with the new one from the Embed tab
