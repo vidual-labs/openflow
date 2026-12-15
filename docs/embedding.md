@@ -25,9 +25,11 @@
 </iframe>
 <script>
 window.addEventListener('message', function(e) {
-  if (e.data && e.data.type === 'openflow-resize') {
-    document.getElementById('openflow-form').style.height = e.data.height + 'px';
-  }
+  var frame = document.getElementById('openflow-form');
+  // Only the form's own frame may resize it, and only to a sane height.
+  if (!frame || e.source !== frame.contentWindow || !e.data || e.data.type !== 'openflow-resize') return;
+  var h = parseInt(e.data.height, 10);
+  if (h > 0 && h < 20000) frame.style.height = h + 'px';
 });
 </script>
 ```

@@ -89,7 +89,7 @@ export default function Settings() {
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <button className="btn btn-primary" type="submit">Save Settings</button>
-          {saved && <span style={{ fontSize: 14, color: 'var(--success)' }}>Saved!</span>}
+          {saved && <span role="status" style={{ fontSize: 14, color: 'var(--success)' }}>Saved!</span>}
         </div>
       </form>
 
@@ -273,7 +273,7 @@ function SystemMailCard() {
                   />
                   {!locked && passwordSet && !password && (
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4, fontSize: 12, color: 'var(--text-light)' }}>
-                      <span>🔒 Stored encrypted — not shown again</span>
+                      <span>Stored encrypted — not shown again</span>
                       <button type="button" className="btn btn-sm btn-secondary" onClick={() => setClearPassword(true)}>Remove</button>
                     </div>
                   )}
@@ -394,7 +394,7 @@ export function ApiTokensCard() {
       {revealed && (
         <div style={{ marginBottom: 16, padding: 14, background: 'var(--sidebar-bg)', borderRadius: 10 }}>
           <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.6)', marginBottom: 8 }}>
-            ⚠️ Copy this token now — it will not be shown again.
+            <strong>Important:</strong> copy this token now — it will not be shown again.
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <code style={{ flex: 1, color: '#fff', fontSize: 13, wordBreak: 'break-all' }}>{revealed}</code>

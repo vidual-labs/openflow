@@ -156,6 +156,13 @@ function restoreBackup(db, rawBackup, options = {}) {
     const run = db.transaction(() => {
       const present = listTables(db);
 
+      // The delivery queue and the integration log are not in backups, and
+      // their rows point at the submissions and integrations replaced below:
+      // left in place, a 'retrying' row would re-send a restored lead and old
+      // history would show on restored submissions that reuse an id.
+      db.exec('DELETE FROM integration_delivery_log');
+      db.exec('DELETE FROM integration_deliveries');
+
       // Wipe children first.
       for (const table of [...present].reverse()) {
         db.exec(`DELETE FROM ${table}`);

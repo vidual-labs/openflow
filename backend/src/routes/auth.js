@@ -53,9 +53,30 @@ router.post('/login', asyncHandler(async (req, res) => {
     return lockedResponse(res, lock.retryAfterSeconds);
   }
 
+  // One password check per account (not for a remembered browser, which the
+  // lockout exempts too) and a few per IP at a time; see loginGuard.beginAttempt.
+  const accountFlight = `login:${String(email).toLowerCase()}`;
+  const ipFlight = `login-ip:${ip}`;
+  if (!device && !loginGuard.beginAttempt(accountFlight)) {
+    return res.status(429).json({ error: 'A sign-in for this account is already being checked. Try again in a moment.' });
+  }
+  if (!loginGuard.beginAttempt(ipFlight, 5)) {
+    if (!device) loginGuard.endAttempt(accountFlight);
+    return res.status(429).json({ error: 'Too many login attempts. Try again later.' });
+  }
+
   // Always runs a bcrypt compare (against a dummy hash for unknown e-mails),
-  // so response timing doesn't reveal whether an account exists.
-  const { ok, needsRehash } = await verifyPassword(password, user ? user.password_hash : null);
+  // so response timing doesn't reveal whether an account exists. The slots are
+  // freed right after it; the failure below is recorded before any other
+  // request can run.
+  let verified;
+  try {
+    verified = await verifyPassword(password, user ? user.password_hash : null);
+  } finally {
+    if (!device) loginGuard.endAttempt(accountFlight);
+    loginGuard.endAttempt(ipFlight);
+  }
+  const { ok, needsRehash } = verified;
   if (!user || !ok) {
     checkRateLimit(ipKey, 20, 60);
     const failure = loginGuard.recordFailure(email);

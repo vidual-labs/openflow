@@ -3,6 +3,9 @@
    so they stay readable on dark themes. The fallback is the default text color. */
 .form-renderer {
   height: 100vh;
+  /* Phones: 100vh reaches behind the browser toolbar and hid the footer's
+     Next button; the dynamic viewport height is the visible part. */
+  height: 100dvh;
   display: flex;
   flex-direction: column;
   background: var(--form-bg, #fff);
@@ -77,7 +80,8 @@
   color: rgba(var(--form-text-rgb, 45, 52, 54), 0.5);
 }
 
-.file-dropzone:hover {
+.file-dropzone:hover,
+.file-dropzone.dragging {
   border-color: var(--form-primary, #6C5CE7);
   background: rgba(108, 92, 231, 0.04);
 }
@@ -895,6 +899,29 @@
     animation: none;
     stroke-dashoffset: 0;
   }
+}
+
+/* Respondents who ask their OS for less motion get still CSS backgrounds and
+   no step slide (the canvas backgrounds check the same setting themselves).
+   !important because the animated rules come later in this file. */
+@media (prefers-reduced-motion: reduce) {
+  .form-bg-animation > span,
+  .form-enter-hint {
+    animation: none !important;
+  }
+  .slide-in-forward,
+  .slide-in-back {
+    animation: none !important;
+  }
+  .form-progress-bar {
+    transition: none !important;
+  }
+}
+
+/* The question heading takes focus on a step change (screen readers then read
+   the new question); it is not a control, so no focus ring. */
+.step-question:focus {
+  outline: none;
 }
 
 /* Address fields */

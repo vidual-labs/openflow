@@ -357,9 +357,24 @@ describe('UTM / click-ID tracking', () => {
     }
     const sheetsIntegration = {
       id: 'int-sheets', type: 'google_sheets', enabled: 1,
-      config: JSON.stringify({ credentials_json: '{}', spreadsheet_id: 'sheet' }),
+      config: JSON.stringify({
+        credentials_json: JSON.stringify({ type: 'service_account', client_email: 'sa@example.iam.gserviceaccount.com', private_key: 'test-key' }),
+        spreadsheet_id: 'sheet',
+      }),
     };
     afterEach(() => jest.restoreAllMocks());
+
+    it('refuses a credentials JSON that is not a plain service-account key', async () => {
+      fakeSheets(null);
+      const evil = {
+        ...sheetsIntegration,
+        config: JSON.stringify({
+          credentials_json: JSON.stringify({ type: 'external_account', audience: 'x', token_url: 'https://attacker.example/sts', credential_source: { file: '/etc/passwd' } }),
+          spreadsheet_id: 'sheet',
+        }),
+      };
+      await expect(runIntegration(evil, 'f', 'F', { f_name: 'Ada' }, steps, {})).rejects.toThrow(/service-account/);
+    });
 
     it('writes tracking headers into a new sheet', async () => {
       const writes = fakeSheets(null);

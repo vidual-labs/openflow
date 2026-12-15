@@ -221,16 +221,30 @@ async function processDueCalonBookings(db) {
   ).all();
 
   const now = new Date().toISOString();
+  // Each submission on its own: one unreadable row or one unexpected error
+  // must not stop every later pending booking, tick after tick.
   for (const row of rows) {
+    try {
+      await processPendingRow(db, row, now);
+    } catch (err) {
+      logger.error('calon_booking_row_failed', { submissionId: row.id, error: err.message });
+    }
+  }
+}
+
+async function processPendingRow(db, row, now) {
+  {
     const metadata = JSON.parse(row.metadata || '{}');
     const data = JSON.parse(row.data || '{}');
     const steps = JSON.parse(row.steps || '[]');
     const fields = flattenFields(steps);
     const form = { id: row.form_id, title: row.title };
     const bookings = metadata.calonBookings || {};
+    let touched = false;
 
     for (const [fieldId, entry] of Object.entries(bookings)) {
       if (entry.status !== 'pending' || entry.nextAttemptAt > now) continue;
+      touched = true;
       const field = calonBookingFields(steps).find(f => f.id === fieldId);
       if (!field) {
         bookings[fieldId] = { status: 'failed', lastError: 'The field is no longer connected to calon' };
@@ -265,6 +279,8 @@ async function processDueCalonBookings(db) {
       }
     }
 
+    // Nothing was due: leave the row as it is rather than rewrite it.
+    if (!touched) return;
     metadata.calonBookings = bookings;
     const stillPending = Object.values(bookings).some(b => b.status === 'pending');
     if (stillPending) metadata.calonPending = true;

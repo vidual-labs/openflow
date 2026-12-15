@@ -1,6 +1,38 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { formatServerDateTime } from '../utils/dates';
+import { useDialogFocus } from './AdminUI';
+
+// A File Upload answer: { name, type, size, data: <base64 data URL> }.
+function isFileValue(val) {
+  return val && typeof val === 'object' && typeof val.name === 'string' && typeof val.data === 'string';
+}
+
+// Saves an uploaded file. The bytes are always handed over as a download
+// (application/octet-stream), never opened in a tab: a respondent could have
+// uploaded an HTML file, and the admin origin must not render it.
+function downloadFile(val) {
+  const comma = val.data.indexOf(',');
+  if (!val.data.startsWith('data:') || comma < 0) return;
+  const meta = val.data.slice(5, comma);
+  const payload = val.data.slice(comma + 1);
+  let bytes;
+  if (/;base64$/i.test(meta)) {
+    const bin = atob(payload);
+    bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  } else {
+    bytes = new TextEncoder().encode(decodeURIComponent(payload));
+  }
+  const url = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = val.name.replace(/[\\/]/g, '_') || 'upload';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 // One response in full: its answers, the tracking data it arrived with (UTMs,
 // ad click IDs) and the integration log — where it was sent, with what
@@ -142,6 +174,8 @@ export default function SubmissionDetail({ formId, submission, fields, formatVal
   const [logError, setLogError] = useState('');
   const metadata = submission.metadata || {};
   const trackingRows = TRACKING_ROWS.filter(([key]) => metadata[key]);
+  const dialogRef = useRef(null);
+  useDialogFocus(dialogRef);
 
   useEffect(() => {
     let cancelled = false;
@@ -161,7 +195,7 @@ export default function SubmissionDetail({ formId, submission, fields, formatVal
 
   return (
     <div className="resp-backdrop" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="card resp-dialog" role="dialog" aria-modal="true" aria-labelledby="resp-detail-title">
+      <div ref={dialogRef} className="card resp-dialog" role="dialog" aria-modal="true" aria-labelledby="resp-detail-title">
         <div className="resp-dialog-head">
           <div>
             <h3 id="resp-detail-title">Response details</h3>
@@ -193,7 +227,19 @@ export default function SubmissionDetail({ formId, submission, fields, formatVal
             {fields.map(f => (
               <React.Fragment key={f.id}>
                 <dt>{f.label || f.question || f.id}</dt>
-                <dd>{formatValue(submission.data?.[f.id], f)}</dd>
+                <dd>
+                  {formatValue(submission.data?.[f.id], f)}
+                  {isFileValue(submission.data?.[f.id]) && (
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-secondary"
+                      style={{ marginLeft: 8 }}
+                      onClick={() => downloadFile(submission.data[f.id])}
+                    >
+                      Download
+                    </button>
+                  )}
+                </dd>
               </React.Fragment>
             ))}
           </dl>

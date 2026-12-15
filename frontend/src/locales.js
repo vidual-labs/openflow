@@ -80,6 +80,7 @@ export const LOCALES = {
     // Page chrome around the form (FormView / EmbedView)
     loading: 'Loading...',
     formNotFound: 'Form not found',
+    formLoadFailed: 'This form could not be loaded. Please try again.',
     cookieConsentText: 'We use Google Tag Manager to analyze form interactions and improve your experience. Do you accept?',
     cookieAccept: 'Accept',
     cookieDecline: 'Decline',
@@ -162,6 +163,7 @@ export const LOCALES = {
     starRating: (n, max) => `${n} von ${max} Sternen`,
     loading: 'Wird geladen...',
     formNotFound: 'Formular nicht gefunden',
+    formLoadFailed: 'Das Formular konnte nicht geladen werden. Bitte versuche es noch einmal.',
     cookieConsentText: 'Wir verwenden den Google Tag Manager, um die Nutzung des Formulars zu analysieren und dein Erlebnis zu verbessern. Bist du einverstanden?',
     cookieAccept: 'Akzeptieren',
     cookieDecline: 'Ablehnen',
@@ -170,3 +172,17 @@ export const LOCALES = {
     gtmSuppressedDismiss: 'Hinweis ausblenden',
   },
 };
+
+// The respondent's own language, for the screens shown before the form (and
+// with it the form's language) has loaded: German browsers get German.
+export function browserLocale() {
+  const lang = typeof navigator !== 'undefined' ? String(navigator.language || '') : '';
+  return lang.toLowerCase().startsWith('de') ? LOCALES.de : LOCALES.en;
+}
+
+// What to show when the form could not be loaded: "not found" only when the
+// server said so, otherwise a "try again" (a network or server error).
+export function loadErrorText(error) {
+  const locale = browserLocale();
+  return error && error.status === 404 ? locale.formNotFound : locale.formLoadFailed;
+}

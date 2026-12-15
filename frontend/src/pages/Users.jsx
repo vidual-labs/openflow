@@ -42,10 +42,10 @@ export default function Users() {
     }
   }
 
-  async function handleDelete(id) {
-    if (!confirm('Delete this user?')) return;
+  async function handleDelete(user) {
+    if (!confirm(`Delete "${user.email}"? Their forms and responses move to your account, and their API tokens stop working.`)) return;
     try {
-      await api.deleteUser(id);
+      await api.deleteUser(user.id);
       loadUsers();
     } catch (err) {
       alert(err.message);
@@ -145,9 +145,12 @@ export default function Users() {
                 <td data-label="Created" style={{ fontSize: 13, color: 'var(--text-light)' }}>{formatServerDate(user.created_at)}</td>
                 <td className="cell-actions">
                   <div style={{ display: 'flex', gap: 4 }}>
-                    <button className="btn btn-sm btn-secondary" onClick={() => toggleRole(user)} title="Toggle role">
-                      {user.role === 'admin' ? 'Demote' : 'Promote'}
-                    </button>
+                    {/* The server refuses a change of your own role; don't offer it. */}
+                    {currentUser?.id !== user.id && (
+                      <button className="btn btn-sm btn-secondary" onClick={() => toggleRole(user)} title="Toggle role">
+                        {user.role === 'admin' ? 'Demote' : 'Promote'}
+                      </button>
+                    )}
                     <button className="btn btn-sm btn-secondary" onClick={() => handleRevokeSessions(user)} title="Invalidate this user's existing login sessions">
                       Log out everywhere
                     </button>
@@ -157,7 +160,7 @@ export default function Users() {
                       </button>
                     )}
                     {currentUser?.id !== user.id && (
-                      <button className="btn btn-sm btn-danger" onClick={() => handleDelete(user.id)}>Delete</button>
+                      <button className="btn btn-sm btn-danger" onClick={() => handleDelete(user)}>Delete</button>
                     )}
                   </div>
                 </td>

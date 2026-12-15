@@ -24,17 +24,60 @@ const PRIVATE_V4_CIDRS = [
   '224.0.0.0/4', '240.0.0.0/4',
 ];
 
+// An IPv6 address as its eight 16-bit groups, whatever way it was written
+// ("::ffff:127.0.0.1", "::ffff:7f00:1", "0:0:0:0:0:ffff:7f00:1" are all one
+// address). Returns null for anything that is not a valid IPv6 address.
+function ipv6Groups(ip) {
+  const addr = String(ip).toLowerCase().replace(/%.*$/, '');
+  if (!net.isIPv6(addr)) return null;
+  let text = addr;
+  const v4Tail = /(\d+\.\d+\.\d+\.\d+)$/.exec(text);
+  if (v4Tail) {
+    const n = ip2long(v4Tail[1]);
+    text = text.slice(0, -v4Tail[1].length) + `${(n >>> 16).toString(16)}:${(n & 0xffff).toString(16)}`;
+  }
+  const [head, tail] = text.split('::');
+  const parse = (part) => (part ? part.split(':').map(h => parseInt(h, 16)) : []);
+  const front = parse(head);
+  const back = tail === undefined ? [] : parse(tail);
+  const groups = tail === undefined ? front : [...front, ...Array(8 - front.length - back.length).fill(0), ...back];
+  return groups.length === 8 && groups.every(g => Number.isInteger(g) && g >= 0 && g <= 0xffff) ? groups : null;
+}
+
+function v4FromGroups(hi, lo) {
+  return [hi >> 8, hi & 0xff, lo >> 8, lo & 0xff].join('.');
+}
+
+// The IPv4 address an IPv6 address carries and is routed to, if any:
+// IPv4-mapped (::ffff:a.b.c.d), IPv4-translated (::ffff:0:a.b.c.d),
+// IPv4-compatible (::a.b.c.d), NAT64 (64:ff9b::a.b.c.d) and 6to4 (2002:AABB:CCDD::).
+function embeddedIpv4(g) {
+  const zeros = (from, to) => g.slice(from, to).every(x => x === 0);
+  if (zeros(0, 5) && g[5] === 0xffff) return v4FromGroups(g[6], g[7]);
+  if (zeros(0, 4) && g[4] === 0xffff && g[5] === 0) return v4FromGroups(g[6], g[7]);
+  if (zeros(0, 6) && (g[6] !== 0 || g[7] > 1)) return v4FromGroups(g[6], g[7]);
+  if (g[0] === 0x64 && g[1] === 0xff9b && zeros(2, 6)) return v4FromGroups(g[6], g[7]);
+  if (g[0] === 0x2002) return v4FromGroups(g[1], g[2]);
+  return null;
+}
+
 function isPrivateIp(ip) {
   if (net.isIPv4(ip)) {
     return PRIVATE_V4_CIDRS.some(cidr => ipInCidr(ip, cidr));
   }
-  if (net.isIPv6(ip)) {
-    const lower = ip.toLowerCase();
-    if (lower === '::1' || lower === '::') return true;
-    if (lower.startsWith('fe80:') || lower.startsWith('fc') || lower.startsWith('fd')) return true;
-    // IPv4-mapped IPv6 (::ffff:a.b.c.d) — check the embedded v4 address too.
-    const v4Mapped = lower.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
-    if (v4Mapped) return isPrivateIp(v4Mapped[1]);
+  if (net.isIPv6(String(ip).replace(/%.*$/, ''))) {
+    const g = ipv6Groups(ip);
+    if (!g) return true;
+    const v4 = embeddedIpv4(g);
+    if (v4) return isPrivateIp(v4);
+    if (g.slice(0, 7).every(x => x === 0) && g[7] <= 1) return true; // :: and ::1
+    if ((g[0] & 0xfe00) === 0xfc00) return true; // fc00::/7 unique local
+    if ((g[0] & 0xffc0) === 0xfe80) return true; // fe80::/10 link-local
+    if ((g[0] & 0xffc0) === 0xfec0) return true; // fec0::/10 site-local
+    if ((g[0] & 0xff00) === 0xff00) return true; // ff00::/8 multicast
+    if (g[0] === 0x64 && g[1] === 0xff9b) return true; // 64:ff9b:1::/48 local NAT64
+    if (g[0] === 0x2001 && (g[1] === 0x0db8 || g[1] === 0)) return true; // documentation, Teredo
+    if (g[0] === 0x0100 && g.slice(1, 4).every(x => x === 0)) return true; // 100::/64 discard
     return false;
   }
   return true; // unknown format — fail closed
@@ -152,11 +195,13 @@ function isLinkLocalOrUnspecified(ip) {
   if (net.isIPv4(ip)) {
     return ipInCidr(ip, '169.254.0.0/16') || ipInCidr(ip, '0.0.0.0/8');
   }
-  if (net.isIPv6(ip)) {
-    const lower = ip.toLowerCase();
-    if (lower === '::' || /^fe[89ab]/.test(lower)) return true;
-    const v4Mapped = lower.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
-    if (v4Mapped) return isLinkLocalOrUnspecified(v4Mapped[1]);
+  if (net.isIPv6(String(ip).replace(/%.*$/, ''))) {
+    const g = ipv6Groups(ip);
+    if (!g) return true;
+    const v4 = embeddedIpv4(g);
+    if (v4) return isLinkLocalOrUnspecified(v4);
+    if (g.every(x => x === 0)) return true; // ::
+    if ((g[0] & 0xffc0) === 0xfe80) return true; // fe80::/10
     return false;
   }
   return true; // unknown format — fail closed

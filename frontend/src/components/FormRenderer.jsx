@@ -105,10 +105,33 @@ function initialAnswers(steps) {
   return seeded;
 }
 
+// Whether a step's `condition` lets it show. An unanswered reference keeps the
+// step visible. Mirrored by backend/src/utils/conditions.js#isStepVisible.
+function isConditionMet(condition, answers, resolveField) {
+  if (!condition) return true;
+  const { field, op } = condition;
+  if (!field) return true;
+  const ans = answers[resolveField(field)];
+  if (ans === undefined || ans === null) return true; // show if answer not given yet
+  const ansStr = String(ans);
+  // A condition saved through the API may carry a number (a rating of 5).
+  const value = condition.value == null ? '' : String(condition.value);
+  switch (op) {
+    case 'equals': return ansStr === value;
+    case 'not_equals': return ansStr !== value;
+    case 'contains': return ansStr.toLowerCase().includes(value.toLowerCase());
+    case 'is_set': return ans !== '' && ans !== false;
+    case 'is_not_set': return ans === '' || ans === false || ans === undefined;
+    default: return true;
+  }
+}
+
 // Validate a single field's value. Returns an error string, or null if valid.
 // Shared by normal steps and the sub-fields of a combined "group" step.
 function validateField(field, value, locale) {
+  // Whitespace alone counts as empty, as on the server (public.js isEmpty).
   const empty = value === undefined || value === null || value === ''
+    || (typeof value === 'string' && value.trim() === '')
     || (Array.isArray(value) && value.length === 0);
   if (field.required && empty) return locale.errorRequired;
   if (field.type === 'email' && value && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) return locale.errorEmail;
@@ -267,6 +290,19 @@ export default function FormRenderer({ form, onSubmit, embedded = false }) {
   // calon's availability after the picked slot was taken meanwhile.
   const [stepNonce, setStepNonce] = useState(0);
   const containerRef = useRef(null);
+
+  // After a step change, a choice step that advanced on click has unmounted
+  // the focused button: focus would fall to <body> and a screen reader would
+  // say nothing about the next question. Move it to the new question instead,
+  // unless the step already focused one of its own inputs. Skipped on the
+  // first render, so an embedded form doesn't steal focus from its host page.
+  const stepFocusMounted = useRef(false);
+  useEffect(() => {
+    if (!stepFocusMounted.current) { stepFocusMounted.current = true; return; }
+    const root = containerRef.current;
+    if (!root || root.contains(document.activeElement)) return;
+    root.querySelector('.form-step h2.step-question')?.focus({ preventScroll: true });
+  }, [currentStep, stepNonce]);
   const trackedRef = useRef(false);
   // 'start' is a real interaction (first answer or first Next), not the page
   // load — otherwise Starts always equals Views and the start rate is 100 %.
@@ -298,22 +334,15 @@ export default function FormRenderer({ form, onSubmit, embedded = false }) {
   // Conditional logic: filter steps based on answers. `condition.field` is the
   // referenced field's stable key (a bare id from older forms still resolves);
   // answers are keyed by id. Mirrored by backend/src/utils/conditions.js.
+  // Steps are decided in order, and a hidden step's answers stop counting for
+  // the steps after it (a stale answer on a step the respondent went back and
+  // hid must not decide a later one).
   const resolveField = fieldIdResolver(allSteps);
+  const effectiveAnswers = { ...answers };
   const questionSteps = allSteps.filter(s => {
-    if (!s.condition) return true;
-    const { field, op, value } = s.condition;
-    if (!field) return true;
-    const ans = answers[resolveField(field)];
-    if (ans === undefined || ans === null) return true; // show if answer not given yet
-    const ansStr = String(ans);
-    switch (op) {
-      case 'equals': return ansStr === value;
-      case 'not_equals': return ansStr !== value;
-      case 'contains': return ansStr.toLowerCase().includes((value || '').toLowerCase());
-      case 'is_set': return ans !== '' && ans !== false;
-      case 'is_not_set': return ans === '' || ans === false || ans === undefined;
-      default: return true;
-    }
+    const visible = isConditionMet(s.condition, effectiveAnswers, resolveField);
+    if (!visible) for (const f of flattenFields([s])) delete effectiveAnswers[f.id];
+    return visible;
   });
 
   // In "own step" mode the consent gets a step of its own at the end of the flow.
@@ -383,7 +412,7 @@ export default function FormRenderer({ form, onSubmit, embedded = false }) {
     if (s.type === 'group' && s.requireOne) {
       const anyFilled = (s.fields || []).some(f => {
         const v = answers[f.id];
-        return !(v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0));
+        return !(v === undefined || v === null || v === '' || (typeof v === 'string' && v.trim() === '') || (Array.isArray(v) && v.length === 0));
       });
       if (!anyFilled) return locale.errorRequireOne;
     }
@@ -808,7 +837,7 @@ export default function FormRenderer({ form, onSubmit, embedded = false }) {
 
   const nextButton = (
     <button className="form-btn" onClick={next}>
-      {isLastStep ? (theme.submitButtonLabel || locale.submit) : (theme.nextButtonLabel || locale.next)} &#8594;
+      <span>{isLastStep ? (theme.submitButtonLabel || locale.submit) : (theme.nextButtonLabel || locale.next)} <span aria-hidden="true">&#8594;</span></span>
     </button>
   );
 
@@ -873,7 +902,7 @@ export default function FormRenderer({ form, onSubmit, embedded = false }) {
           ) : (
             <>
               {step.label && <span className="step-label">{step.label}</span>}
-              <h2 className="step-question" id={`step-question-${step.id}`}>{step.question}</h2>
+              <h2 className="step-question" id={`step-question-${step.id}`} tabIndex={-1}>{step.question}</h2>
               {step.description && <p className="step-description">{step.description}</p>}
 
               <div className="step-field" role="group" aria-labelledby={`step-question-${step.id}`}>
@@ -1078,6 +1107,7 @@ function CalendarMonth({ y, m, locale, isDisabled, dayState, onPick, onHover }) 
               key={iso}
               type="button"
               className={`form-calendar-day ${dayState(iso)}`}
+              aria-pressed={/\bselected\b/.test(dayState(iso))}
               disabled={disabled}
               onClick={() => onPick(iso)}
               onMouseEnter={() => onHover?.(iso)}
@@ -1473,7 +1503,7 @@ function MultiSelectInput({ step, value, onChange }) {
         const optLabel = typeof opt === 'string' ? opt : opt.label;
         return (
           <button key={i} className={`form-option ${chosen.includes(optValue) ? 'selected' : ''}`} onClick={() => toggle(optValue)} aria-pressed={chosen.includes(optValue)}>
-            <span className="option-key">{chosen.includes(optValue) ? '✓' : ''}</span>
+            <span className="option-key" aria-hidden="true">{chosen.includes(optValue) ? '✓' : ''}</span>
             {optLabel}
           </button>
         );
@@ -1481,7 +1511,7 @@ function MultiSelectInput({ step, value, onChange }) {
       {step.allowOther && (
         <>
           <button className={`form-option ${otherOpen ? 'selected' : ''}`} onClick={toggleOther} aria-pressed={otherOpen}>
-            <span className="option-key">{otherOpen ? '✓' : ''}</span>
+            <span className="option-key" aria-hidden="true">{otherOpen ? '✓' : ''}</span>
             {step.otherLabel || locale.otherOption}
           </button>
           {otherOpen && (
@@ -1551,13 +1581,13 @@ function AddressInput({ step, value, onChange }) {
   const al = step.addressLabels || {};
   return (
     <div className="form-address">
-      <input className="form-input" type="text" placeholder={al.street || locale.addressStreet} value={data.street || ''} onChange={e => update('street', e.target.value)} autoFocus autoComplete="address-line1" name="address-line1" />
+      <input className="form-input" type="text" placeholder={al.street || locale.addressStreet} aria-label={al.street || locale.addressStreet} value={data.street || ''} onChange={e => update('street', e.target.value)} autoFocus autoComplete="address-line1" name="address-line1" />
       <div className="form-address-row">
-        <input className="form-input" type="text" placeholder={al.postalCode || locale.addressPostal} value={data.postalCode || ''} onChange={e => update('postalCode', e.target.value)} autoComplete="postal-code" name="postal-code" />
-        <input className="form-input" type="text" placeholder={al.city || locale.addressCity} value={data.city || ''} onChange={e => update('city', e.target.value)} autoComplete="address-level2" name="address-level2" />
+        <input className="form-input" type="text" placeholder={al.postalCode || locale.addressPostal} aria-label={al.postalCode || locale.addressPostal} value={data.postalCode || ''} onChange={e => update('postalCode', e.target.value)} autoComplete="postal-code" name="postal-code" />
+        <input className="form-input" type="text" placeholder={al.city || locale.addressCity} aria-label={al.city || locale.addressCity} value={data.city || ''} onChange={e => update('city', e.target.value)} autoComplete="address-level2" name="address-level2" />
       </div>
       {step.showCountry !== false && (
-        <input className="form-input" type="text" placeholder={al.country || locale.addressCountry} value={data.country || ''} onChange={e => update('country', e.target.value)} autoComplete="country-name" name="country-name" />
+        <input className="form-input" type="text" placeholder={al.country || locale.addressCountry} aria-label={al.country || locale.addressCountry} value={data.country || ''} onChange={e => update('country', e.target.value)} autoComplete="country-name" name="country-name" />
       )}
       {customFields.map((field, idx) => {
         const fieldLabelId = `addr-label-${field.id || idx}`;
@@ -1629,9 +1659,21 @@ function FileUploadInput({ step, value, onChange }) {
   const maxSize = maxMB * 1024 * 1024;
   const [fileName, setFileName] = useState(value?.name || '');
   const [error, setError] = useState('');
+  const [dragging, setDragging] = useState(false);
 
   function handleFile(e) {
-    const file = e.target.files?.[0];
+    processFile(e.target.files?.[0]);
+  }
+
+  // The prompt says "drag & drop": without these handlers a dropped file made
+  // the browser open it in place of the form, losing every answer.
+  function handleDrop(e) {
+    e.preventDefault();
+    setDragging(false);
+    processFile(e.dataTransfer?.files?.[0]);
+  }
+
+  function processFile(file) {
     if (!file) return;
     setError('');
     if (file.size > maxSize) {
@@ -1650,8 +1692,11 @@ function FileUploadInput({ step, value, onChange }) {
   return (
     <div className="form-file-upload">
       <div
-        className={`file-dropzone ${value ? 'has-file' : ''}`}
+        className={`file-dropzone ${value ? 'has-file' : ''}${dragging ? ' dragging' : ''}`}
         onClick={() => fileRef.current?.click()}
+        onDragOver={e => { e.preventDefault(); if (!dragging) setDragging(true); }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={handleDrop}
         role="button"
         tabIndex={0}
         aria-label={value ? fileName : locale.fileUploadPrompt}
@@ -1669,13 +1714,13 @@ function FileUploadInput({ step, value, onChange }) {
       >
         {value ? (
           <>
-            <span className="file-icon">&#128206;</span>
+            <span className="file-icon" aria-hidden="true">&#128206;</span>
             <span className="file-name">{fileName}</span>
             <span className="file-size">({(value.size / 1024).toFixed(0)} KB)</span>
           </>
         ) : (
           <>
-            <span className="file-icon">&#128193;</span>
+            <span className="file-icon" aria-hidden="true">&#128193;</span>
             <span>{locale.fileUploadPrompt}</span>
             <span className="file-hint">{step.accept || '.pdf,.jpg,.png'} &middot; {locale.fileMaxSize(maxMB)}</span>
           </>
@@ -1704,9 +1749,9 @@ function ImageSelectInput({ step, value, onChange }) {
             aria-pressed={value === optValue}
           >
             {optImage ? (
-              <img src={optImage} alt={optLabel} className="image-option-img" />
+              <img src={optImage} alt="" className="image-option-img" />
             ) : optIcon ? (
-              <span className="image-option-icon">{optIcon}</span>
+              <span className="image-option-icon" aria-hidden="true">{optIcon}</span>
             ) : null}
             <span className="image-option-label">{optLabel}</span>
           </button>

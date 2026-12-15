@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router';
 import FormRenderer from '../components/FormRenderer';
 import { api } from '../api';
-import { LOCALES } from '../locales';
+import { LOCALES, browserLocale, loadErrorText } from '../locales';
 import { captureTracking, withMetaCookies } from '../clickIds';
 import { readStorage, writeStorage } from '../utils/storage';
 import { GtmSuppressedNotice } from './FormView';
@@ -97,7 +97,7 @@ export default function EmbedView() {
         }
         setForm(d.form);
       })
-      .catch(e => setError(e.message));
+      .catch(e => setError({ status: e.status }));
   }, [slug, navigate]);
 
   // Determine cookie consent state once form is loaded. This gates both GTM
@@ -168,8 +168,8 @@ export default function EmbedView() {
     return result;
   }
 
-  if (error) return <div style={{ padding: 40, textAlign: 'center' }}>{LOCALES.en.formNotFound}</div>;
-  if (!form) return <div style={{ padding: 40, textAlign: 'center' }} role="status" aria-live="polite">{LOCALES.en.loading}</div>;
+  if (error) return <div style={{ padding: 40, textAlign: 'center' }} role="alert">{loadErrorText(error)}</div>;
+  if (!form) return <div style={{ padding: 40, textAlign: 'center' }} role="status" aria-live="polite">{browserLocale().loading}</div>;
 
   return (
     <>

@@ -97,9 +97,10 @@ router.get('/:formId', (req, res) => {
     `SELECT * FROM submissions WHERE form_id = ?${filter.sql} ORDER BY created_at DESC, rowid DESC LIMIT ? OFFSET ?`
   ).all(req.params.formId, ...filter.params, limit, offset);
 
+  // One damaged row must not take the whole page (or lodgely's pull) down.
   submissions.forEach(s => {
-    s.data = JSON.parse(s.data);
-    s.metadata = JSON.parse(s.metadata);
+    s.data = parseJson(s.data, {});
+    s.metadata = parseJson(s.metadata || '{}', {});
   });
 
   // How many submissions the spam filter is holding, for the admin's Spam tab.
@@ -110,17 +111,22 @@ router.get('/:formId', (req, res) => {
 });
 
 // The distinct UTM values of a form's responses, for the response filters.
+// Same ?status as the list (real responses by default), so a value that only
+// held spam carries is not offered on the Responses tab.
 router.get('/:formId/filters', (req, res) => {
   const db = getDb();
   const form = db.prepare('SELECT id FROM forms WHERE id = ? AND user_id = ?').get(req.params.formId, req.userId);
   if (!form) return res.status(404).json({ error: 'Form not found' });
+  const status = req.query.status === 'spam' ? 'spam' : (req.query.status === 'all' ? 'all' : 'ok');
+  const statusSql = status === 'all' ? '' : ' AND status = ?';
+  const statusParams = status === 'all' ? [] : [status];
   const values = {};
   for (const key of FILTER_UTM_KEYS) {
     values[key] = db.prepare(
       `SELECT DISTINCT json_extract(metadata, '$.${key}') AS v FROM submissions
-       WHERE form_id = ? AND COALESCE(json_extract(metadata, '$.${key}'), '') != ''
+       WHERE form_id = ?${statusSql} AND COALESCE(json_extract(metadata, '$.${key}'), '') != ''
        ORDER BY v LIMIT 200`
-    ).all(req.params.formId).map(r => String(r.v));
+    ).all(req.params.formId, ...statusParams).map(r => String(r.v));
   }
   res.json({ values });
 });
@@ -150,10 +156,10 @@ router.get('/:formId/export', (req, res) => {
     .forEach(d => { deliveries[`${d.submission_id}:${d.integration_id}`] = d; });
 
   // Flatten combined "group" steps to one column per underlying field.
-  const fields = flattenFields(JSON.parse(form.steps));
-  const headers = ['Submitted At', ...fields.map(f => f.label || f.question || f.id), ...TRACKING_EXPORT_KEYS, ...integrationHeaders];
+  const fields = flattenFields(parseJson(form.steps, []));
+  const headers = ['Submitted At (UTC)', ...fields.map(f => f.label || f.question || f.id), ...TRACKING_EXPORT_KEYS, ...integrationHeaders];
   const rows = submissions.map(s => {
-    const data = JSON.parse(s.data);
+    const data = parseJson(s.data, {});
     const tracking = trackingFromMetadata(parseJson(s.metadata || '{}', {}));
     return [
       s.created_at,
@@ -175,9 +181,11 @@ router.get('/:formId/export', (req, res) => {
     row.map(cell => `"${neutralizeFormula(cell).replace(/"/g, '""')}"`).join(',')
   ).join('\n');
 
-  res.setHeader('Content-Type', 'text/csv');
+  // The UTF-8 byte-order mark makes Excel read the file as UTF-8 (umlauts
+  // otherwise open as "MÃ¼ller").
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', `attachment; filename="${form.slug}-submissions.csv"`);
-  res.send(csv);
+  res.send('\uFEFF' + csv);
 });
 
 // The integration log of one submission: each integration it was sent to,

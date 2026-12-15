@@ -4,6 +4,7 @@ const { getDb } = require('../models/db');
 const { authMiddleware } = require('../middleware/auth');
 const { encrypt, decrypt } = require('../models/encryption');
 const { redactConfig, mergeConfig } = require('../models/integrationSecrets');
+const { parseServiceAccountKey } = require('../models/integrations');
 const { randomUUID: uuid } = require('crypto');
 const { flattenFields } = require('../utils/steps');
 
@@ -30,6 +31,21 @@ function toResponse(row) {
   return stored ? { ...row, config, secrets } : { ...row, config, secrets, config_error: UNREADABLE_CONFIG };
 }
 
+// A Sheets service-account key sent in a create/update must be a plain
+// service-account key (see integrations.js#parseServiceAccountKey). Omitted or
+// cleared keys pass: write-only secrets keep or drop the stored one.
+function serviceAccountKeyError(type, config) {
+  if (type !== 'google_sheets' || !isPlainObject(config)) return null;
+  const key = config.credentials_json;
+  if (key === undefined || key === null || key === '') return null;
+  try {
+    parseServiceAccountKey(key);
+    return null;
+  } catch (err) {
+    return err.message;
+  }
+}
+
 // List integrations for a form
 router.get('/:formId', (req, res) => {
   const db = getDb();
@@ -54,6 +70,9 @@ router.post('/:formId', (req, res) => {
     return res.status(400).json({ error: 'Invalid integration type. Use: webhook, email, google_sheets, google_ads_conversion, meta_conversion_api' });
   }
 
+  const keyError = serviceAccountKeyError(type, config);
+  if (keyError) return res.status(400).json({ error: keyError });
+
   const id = uuid();
   db.prepare('INSERT INTO integrations (id, form_id, type, enabled, config) VALUES (?, ?, ?, ?, ?)').run(
     id, req.params.formId, type, enabled !== undefined ? (enabled ? 1 : 0) : 1, encrypt(JSON.stringify(config || {}))
@@ -77,11 +96,21 @@ router.put('/:formId/:integrationId', (req, res) => {
     return res.status(400).json({ error: 'config must be an object' });
   }
 
+  const keyError = serviceAccountKeyError(existing.type, config);
+  if (keyError) return res.status(400).json({ error: keyError });
+
   const stored = config ? readConfig(existing) : null;
   if (config && !stored) {
     // Saving would replace the unreadable (but maybe recoverable with the
     // right key) config and drop its secrets.
     return res.status(409).json({ error: UNREADABLE_CONFIG });
+  }
+  // A stored SMTP password only goes back to the server it was saved for: a
+  // changed host must come with the password again.
+  if (config && existing.type === 'email' && stored.smtp_pass && config.smtp_pass === undefined
+    && 'smtp_host' in config
+    && String(config.smtp_host ?? '').trim().toLowerCase() !== String(stored.smtp_host ?? '').trim().toLowerCase()) {
+    return res.status(400).json({ error: 'Re-enter the SMTP password when changing the mail server.', code: 'password_required' });
   }
 
   db.prepare('UPDATE integrations SET config = COALESCE(?, config), enabled = COALESCE(?, enabled) WHERE id = ?').run(
@@ -99,6 +128,11 @@ router.delete('/:formId/:integrationId', (req, res) => {
   const db = getDb();
   const form = db.prepare('SELECT id FROM forms WHERE id = ? AND user_id = ?').get(req.params.formId, req.userId);
   if (!form) return res.status(404).json({ error: 'Form not found' });
+  // The deletes below key on the integration id alone, so first make sure it
+  // belongs to this (the caller's) form — another user's integration id must
+  // not wipe that integration's delivery history.
+  const integration = db.prepare('SELECT id FROM integrations WHERE id = ? AND form_id = ?').get(req.params.integrationId, req.params.formId);
+  if (!integration) return res.status(404).json({ error: 'Integration not found' });
 
   // integration_deliveries rows reference this integration via a foreign key
   // (foreign_keys = ON), so an integration that has ever attempted a
@@ -202,7 +236,7 @@ router.post('/:formId/deliveries/:deliveryId/retry', asyncHandler(async (req, re
     const delivery = await retryDelivery(db, req.params.deliveryId);
     res.json({ delivery });
   } catch (err) {
-    res.status(400).json({ error: err.message });
+    res.status(err.code === 'not_retryable' ? 409 : 400).json({ error: err.message });
   }
 }));
 

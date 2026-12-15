@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useParams, Link } from 'react-router';
+import { useParams, useSearchParams } from 'react-router';
 import { api } from '../api';
 import { formatServerDateTime } from '../utils/dates';
 import { PageHeader, Alert, EmptyState, Loading } from '../components/AdminUI';
@@ -55,16 +55,23 @@ export default function Submissions() {
   const { id } = useParams();
   const [form, setForm] = useState(null);
   const [submissions, setSubmissions] = useState([]);
+  // True while the list is being fetched; with no rows yet a spinner shows
+  // instead of a premature "No responses yet".
+  const [listLoading, setListLoading] = useState(true);
   const [total, setTotal] = useState(0);
-  const [page, setPage] = useState(1);
   const [error, setError] = useState('');
   const [deleting, setDeleting] = useState(null);
-  const [filters, setFilters] = useState(NO_FILTERS);
+  // Tab, page and filters live in the URL, so they survive a reload or a
+  // trip to the form editor and back, and a filtered view can be linked.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const page = Math.max(1, parseInt(searchParams.get('page'), 10) || 1);
+  const filters = Object.fromEntries(Object.keys(NO_FILTERS).map(k => [k, searchParams.get(k) || '']));
+  const filtersKey = JSON.stringify(filters);
   const [filterValues, setFilterValues] = useState({ utm_source: [], utm_medium: [], utm_campaign: [] });
   const [showTracking, setShowTracking] = useState(readTrackingColumns);
   const [selected, setSelected] = useState(null);
   // 'ok' = the real responses, 'spam' = the ones the spam filter is holding.
-  const [view, setView] = useState('ok');
+  const view = searchParams.get('view') === 'spam' ? 'spam' : 'ok';
   const [spamCount, setSpamCount] = useState(0);
   const [releasing, setReleasing] = useState(null);
   // Bumped after a delete so the page is fetched again: the next page's first
@@ -74,9 +81,29 @@ export default function Submissions() {
   const filtered = Object.values(filters).some(Boolean);
   const query = view === 'spam' ? { ...filters, status: 'spam' } : filters;
 
+  // Writes the given URL params; defaults ('' / page 1 / the Responses tab)
+  // are left out so the plain URL stays clean.
+  function updateParams(changes) {
+    setSearchParams(prev => {
+      const next = new URLSearchParams(prev);
+      for (const [k, v] of Object.entries(changes)) {
+        if (v === '' || v == null || (k === 'page' && v === 1) || (k === 'view' && v === 'ok')) next.delete(k);
+        else next.set(k, String(v));
+      }
+      return next;
+    }, { replace: true });
+  }
+
+  function setPage(n) {
+    updateParams({ page: n });
+  }
+
   function switchView(next) {
-    setView(next);
-    setPage(1);
+    if (next === view) return;
+    updateParams({ view: next, page: 1 });
+    // Drop the other tab's rows at once rather than showing them (without
+    // their tab's buttons) until the new list arrives.
+    setSubmissions([]);
     setSelected(null);
   }
 
@@ -115,8 +142,7 @@ export default function Submissions() {
   }
 
   function setFilter(key, value) {
-    setFilters(f => ({ ...f, [key]: value }));
-    setPage(1);
+    updateParams({ [key]: value, page: 1 });
   }
 
   function toggleTracking(on) {
@@ -130,15 +156,23 @@ export default function Submissions() {
       .catch(err => setError(err.message || 'Failed to load form'));
   }, [id]);
 
+  // Both loads ignore a response that arrives after the inputs changed
+  // again: a slow earlier request would otherwise overwrite the newer one
+  // (spam rows under Responses, unfiltered rows under a filter).
   useEffect(() => {
-    api.getSubmissionFilters(id)
-      .then(d => setFilterValues(d.values))
+    let cancelled = false;
+    api.getSubmissionFilters(id, view)
+      .then(d => { if (!cancelled) setFilterValues(d.values); })
       .catch(() => {});
-  }, [id, reloadKey]);
+    return () => { cancelled = true; };
+  }, [id, reloadKey, view]);
 
   useEffect(() => {
+    let cancelled = false;
+    setListLoading(true);
     api.getSubmissions(id, page, query)
       .then(d => {
+        if (cancelled) return;
         setSpamCount(d.spamCount || 0);
         // Deleting the last response on a later page left it empty, showing
         // "No responses yet" while there still were some.
@@ -149,8 +183,10 @@ export default function Submissions() {
         setSubmissions(d.submissions);
         setTotal(d.total);
       })
-      .catch(err => setError(err.message || 'Failed to load submissions'));
-  }, [id, page, reloadKey, filters, view]);
+      .catch(err => { if (!cancelled) setError(err.message || 'Failed to load submissions'); })
+      .finally(() => { if (!cancelled) setListLoading(false); });
+    return () => { cancelled = true; };
+  }, [id, page, reloadKey, filtersKey, view]);
 
   if (!form && !error) return <Loading />;
 
@@ -202,7 +238,7 @@ export default function Submissions() {
         </FilterSelect>
         <div className="resp-filters-end">
           {filtered && (
-            <button className="btn btn-sm btn-secondary" onClick={() => { setFilters(NO_FILTERS); setPage(1); }}>Clear filters</button>
+            <button className="btn btn-sm btn-secondary" onClick={() => updateParams({ ...NO_FILTERS, page: 1 })}>Clear filters</button>
           )}
           <label className="resp-toggle">
             <input type="checkbox" checked={showTracking} onChange={e => toggleTracking(e.target.checked)} />
@@ -211,7 +247,9 @@ export default function Submissions() {
         </div>
       </div>
 
-      {submissions.length === 0 ? (
+      {submissions.length === 0 && listLoading ? (
+        <Loading />
+      ) : submissions.length === 0 ? (
         filtered
           ? <EmptyState title="No matching responses" message="No response matches these filters." />
           : view === 'spam'

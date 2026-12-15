@@ -59,8 +59,8 @@ function submissionQuery(params) {
 async function request(path, options = {}) {
   const res = await fetchWithReauth(`${BASE}${path}`, {
     credentials: 'include',
-    headers: { 'Content-Type': 'application/json', ...options.headers },
     ...options,
+    headers: { 'Content-Type': 'application/json', ...options.headers },
   });
   if (res.status === 401 && !path.includes('/auth/')) {
     window.location.replace('/login');
@@ -119,7 +119,7 @@ export const api = {
 
   // `filters`: { utm_source, utm_medium, utm_campaign, google_ads_click } — empty values are left out.
   getSubmissions: (formId, page = 1, filters = {}) => request(`/submissions/${formId}?${submissionQuery({ page, ...filters })}`),
-  getSubmissionFilters: (formId) => request(`/submissions/${formId}/filters`),
+  getSubmissionFilters: (formId, status = 'ok') => request(`/submissions/${formId}/filters${status === 'spam' ? '?status=spam' : ''}`),
   getSubmissionIntegrations: (formId, submissionId) => request(`/submissions/${formId}/${submissionId}/integrations`),
   deleteSubmission: (formId, submissionId) => request(`/submissions/${formId}/${submissionId}`, { method: 'DELETE' }),
   releaseSubmission: (formId, submissionId) => request(`/submissions/${formId}/${submissionId}/release`, { method: 'POST' }),

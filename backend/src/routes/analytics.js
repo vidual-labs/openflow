@@ -230,11 +230,13 @@ router.get('/overview', (req, res) => {
   const forms = db.prepare('SELECT id, title, slug, published FROM forms WHERE user_id = ? ORDER BY created_at DESC').all(req.userId);
   if (forms.length === 0) return res.json({ forms: [] });
 
-  const range = resolveRange(undefined, undefined, req.query.days);
-  const previous = {
-    since: sinceSql(range.days * 2),
-    until: range.since,
-  };
+  // Whole UTC days ending today, exactly like the per-form page's presets, so
+  // "Last 30 days" counts the same events on both pages.
+  const n = Math.min(Math.max(parseInt(req.query.days) || 30, 1), MAX_RANGE_DAYS);
+  const todayMs = parseDay(new Date().toISOString().slice(0, 10));
+  const day = (ms) => new Date(ms).toISOString().slice(0, 10);
+  const range = resolveRange(day(todayMs - (n - 1) * DAY_MS), day(todayMs));
+  const previous = resolveRange(day(todayMs - (2 * n - 1) * DAY_MS), day(todayMs - n * DAY_MS));
   const formIds = forms.map(f => f.id);
   const current = eventCounts(db, formIds, range);
   const before = eventCounts(db, formIds, previous);
