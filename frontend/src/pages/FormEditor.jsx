@@ -2,7 +2,8 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useParams, Link } from 'react-router';
 import { PageNotice } from '../components/AdminUI';
 import { api } from '../api';
-import { embedSnippet } from '../embedSnippet';
+import { embedSnippet, prefillParamKeys } from '../embedSnippet';
+import { isUrlPrefillable, normalizeChoice } from '../urlPrefill';
 import IntegrationsPanel from '../components/IntegrationsPanel';
 import { toRgbTriplet, MAX_UPLOAD_MB } from '../components/FormRenderer';
 import AnimatedBackground, { normalizeBgAnimation } from '../components/AnimatedBackground';
@@ -928,18 +929,19 @@ export default function FormEditor({ isAdmin = false }) {
 
           <div className="input-group">
             <label htmlFor="embed-code">iFrame Embed Code</label>
-            <textarea id="embed-code" className="input" readOnly rows={12} value={embedSnippet({ baseUrl, slug: form.slug })} onClick={e => { e.target.select(); navigator.clipboard?.writeText(e.target.value); }} />
+            <textarea id="embed-code" className="input" readOnly rows={12} value={embedSnippet({ baseUrl, slug: form.slug, prefillKeys: prefillParamKeys(form.steps) })} onClick={e => { e.target.select(); navigator.clipboard?.writeText(e.target.value); }} />
             <small style={{ color: 'var(--text-light)', fontSize: 12 }}>
               The script passes the page's UTM parameters and ad click IDs (gclid, gbraid, wbraid, fbclid) on to the form, so
               leads from an embedded form keep their campaign and reach the Google Ads / Meta conversion uploads. At submit,
               after cookie consent, it also hands the form this page's Meta Pixel cookies (_fbp, _fbc).
-              Keep it right after the iframe.
+              {prefillParamKeys(form.steps).length > 0 && <> It forwards the parameters of the questions that prefill from the URL as well ({prefillParamKeys(form.steps).map(k => <code key={k} style={{ marginRight: 4 }}>{k}</code>)}) — copy the code again after changing those.</>}
+              {' '}Keep it right after the iframe.
             </small>
           </div>
 
           <div className="input-group">
             <label htmlFor="embed-code-resize">iFrame with Auto-Resize</label>
-            <textarea id="embed-code-resize" className="input" readOnly rows={18} value={embedSnippet({ baseUrl, slug: form.slug, autoResize: true })} onClick={e => { e.target.select(); navigator.clipboard?.writeText(e.target.value); }} />
+            <textarea id="embed-code-resize" className="input" readOnly rows={18} value={embedSnippet({ baseUrl, slug: form.slug, autoResize: true, prefillKeys: prefillParamKeys(form.steps) })} onClick={e => { e.target.select(); navigator.clipboard?.writeText(e.target.value); }} />
           </div>
 
           {form.published ? (
@@ -1148,6 +1150,7 @@ function StepEditor({ formId, step, index, total, allSteps, expanded, onToggle, 
           </div>
 
           {step.type === 'text' && <AutofillEditor field={step} onChange={onChange} />}
+          {isUrlPrefillable(step) && <UrlPrefillEditor field={step} onChange={onChange} />}
 
           {/* Options for select types */}
           {(step.type === 'select' || step.type === 'multi-select') && (
@@ -1607,6 +1610,44 @@ function AutofillEditor({ field, onChange }) {
   );
 }
 
+/* ===========================
+   UrlPrefillEditor - answer a choice question from the form link
+   =========================== */
+// `urlPrefill` undefined/disabled = off. The parameter is the field's key; see
+// urlPrefill.js for how a value is matched to an option.
+function UrlPrefillEditor({ field, onChange }) {
+  const cfg = field.urlPrefill || {};
+  const enabled = !!cfg.enabled;
+  const example = (() => {
+    if (field.type === 'yes-no') return 'yes';
+    const first = (field.options || [])[0];
+    const label = typeof first === 'string' ? first : (first?.label ?? first?.value);
+    return normalizeChoice(label) || 'option';
+  })();
+  const param = field.key || 'key';
+  return (
+    <div className="input-group" style={{ marginTop: 12 }}>
+      <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14 }}>
+        <input type="checkbox" checked={enabled} onChange={e => onChange({ urlPrefill: e.target.checked ? { enabled: true, skip: cfg.skip !== false } : undefined })} />
+        Prefill from URL parameter
+      </label>
+      {enabled && (
+        <>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, marginTop: 8 }}>
+            <input type="checkbox" checked={cfg.skip !== false} onChange={e => onChange({ urlPrefill: { ...cfg, enabled: true, skip: e.target.checked } })} />
+            Skip this question when the link answers it
+          </label>
+          <span style={{ fontSize: 11, color: 'var(--text-light)', marginTop: 4, display: 'block' }}>
+            Link to the form with <code>?{param}={example}</code> to answer this question in advance. The parameter is the field key;
+            the value is an option's value or label (case, spaces and dashes don't matter){field.type === 'multi-select' ? ', several separated by commas' : ''}.
+            A value that matches no option is ignored and the question is shown as usual.
+          </span>
+        </>
+      )}
+    </div>
+  );
+}
+
 function SubFieldEditor({ field, duplicate, onChange, onChangeType }) {
   return (
     <>
@@ -1649,6 +1690,7 @@ function SubFieldEditor({ field, duplicate, onChange, onChangeType }) {
       )}
 
       {field.type === 'text' && <AutofillEditor field={field} onChange={onChange} />}
+      {isUrlPrefillable(field) && <UrlPrefillEditor field={field} onChange={onChange} />}
 
       {(field.type === 'select' || field.type === 'multi-select') && (
         <div className="input-group" style={{ marginTop: 12 }}>

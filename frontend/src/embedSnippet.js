@@ -12,18 +12,29 @@
 // and the script with docs/embedding.md and the WordPress plugin
 // (wordpress-plugin/openflow/openflow.php, openflow_generate_embed_html).
 import { UTM_KEYS } from './clickIds.js';
+import { flattenFields } from './utils/steps.js';
+import { isUrlPrefillable } from './urlPrefill.js';
 
 export const FORWARDED_PARAMS = [...UTM_KEYS, 'gclid', 'gbraid', 'wbraid', 'fbclid'];
 
 // The script that runs right after the iframe. It only touches `src` when the
 // page carries one of the parameters, so an ordinary visit loads the form once.
-function forwardScript(frameId) {
+// Parameters already on the iframe's own src (?service=… written into the embed
+// by hand) stay; the page's value wins for a key both carry. `prefillKeys` are
+// the keys of the form's questions that answer from the URL (urlPrefill.js), so
+// host-page.example/?service=lead-systems reaches the form as well.
+function forwardScript(frameId, prefillKeys = []) {
+  const keys = [...FORWARDED_PARAMS, ...prefillKeys.filter(k => !FORWARDED_PARAMS.includes(k))];
+  const comment = prefillKeys.length
+    ? '// Hand this page\'s campaign parameters (UTMs, ad click IDs) and prefilled answers to the form.'
+    : '// Hand this page\'s campaign parameters (UTMs, ad click IDs) to the form.';
   return `  var frame = document.getElementById('${frameId}');
-  // Hand this page's campaign parameters (UTMs, ad click IDs) to the form.
-  var keys = ${JSON.stringify(FORWARDED_PARAMS).replace(/"/g, "'").replace(/,/g, ', ')};
-  var page = new URLSearchParams(window.location.search), pass = new URLSearchParams();
-  keys.forEach(function (k) { var v = page.get(k); if (v) pass.set(k, v); });
-  if (frame && pass.toString()) frame.src = frame.src.split('?')[0] + '?' + pass.toString();`;
+  ${comment}
+  var keys = ${JSON.stringify(keys).replace(/"/g, "'").replace(/,/g, ', ')};
+  var page = new URLSearchParams(window.location.search), pass = new URLSearchParams(), n = 0;
+  if (frame) pass = new URLSearchParams(frame.src.split('?')[1] || '');
+  keys.forEach(function (k) { var v = page.get(k); if (v) { pass.set(k, v); n++; } });
+  if (frame && n) frame.src = frame.src.split('?')[0] + '?' + pass.toString();`;
 }
 
 // At submit time, after its cookie consent, the form asks for this page's Meta
@@ -53,10 +64,18 @@ function resizeScript() {
   });`;
 }
 
-export function embedSnippet({ baseUrl, slug, autoResize = false }) {
+// Keys of the form's questions that take their answer from the URL: those the
+// embed should forward from the host page.
+export function prefillParamKeys(steps) {
+  return flattenFields(steps)
+    .filter(f => f?.urlPrefill?.enabled && isUrlPrefillable(f) && f.key)
+    .map(f => f.key);
+}
+
+export function embedSnippet({ baseUrl, slug, autoResize = false, prefillKeys = [] }) {
   const frameId = `openflow-${slug}`;
   const iframe = `<iframe id="${frameId}" src="${baseUrl}/embed/${slug}" width="100%" height="600" frameborder="0" style="border:none;border-radius:12px;"></iframe>`;
-  const parts = [forwardScript(frameId), metaCookiesScript()];
+  const parts = [forwardScript(frameId, prefillKeys), metaCookiesScript()];
   if (autoResize) parts.push(resizeScript());
   const body = parts.join('\n');
   return `${iframe}\n<script>\n(function () {\n${body}\n})();\n</script>`;

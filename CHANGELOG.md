@@ -2,6 +2,29 @@
 
 All notable changes to OpenFlow are documented in this file.
 
+## [0.56.0] - 2026-12-16
+
+### Added
+- **Answer choice questions from the form link.** A Single Choice, Multiple
+  Choice, Image Select or Yes/No question can now take its answer from the
+  URL: tick **Prefill from URL parameter** in the editor, and
+  `/f/<slug>?service=lead-systems` (or `/embed/<slug>?service=…`) answers the
+  question whose field key is `service`. With **Skip this question when the
+  link answers it** (on by default) the step is left out of the flow, Back
+  included; the answer is still submitted and feeds conditional logic. The
+  value is matched to an option's value or label ignoring case, spaces and
+  dashes (`lead-systems` = "Lead Systems"; Multiple Choice takes a comma list,
+  Yes/No also `ja`/`nein`); a value that names no option is ignored and the
+  question shows as usual. `frontend/src/urlPrefill.js`, tested by
+  `frontend/tests/urlPrefill.test.js`.
+- The embed code forwards those parameters from the host page as well, so
+  `host.example/page?service=lead-systems` reaches an embedded form.
+
+### Fixed
+- The embed code's script dropped any query already on the iframe's `src`
+  (e.g. `/embed/<slug>?service=…` written in by hand) as soon as the page
+  carried a UTM or click ID. It now keeps them.
+
 ## [0.55.0] - 2026-12-15
 
 ### Added

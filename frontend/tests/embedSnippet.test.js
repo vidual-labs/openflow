@@ -3,7 +3,7 @@
 // nothing else.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { embedSnippet, FORWARDED_PARAMS } from '../src/embedSnippet.js';
+import { embedSnippet, FORWARDED_PARAMS, prefillParamKeys } from '../src/embedSnippet.js';
 import { UTM_KEYS } from '../src/clickIds.js';
 
 const BASE = 'https://forms.example.com';
@@ -79,4 +79,26 @@ test('answers with empty values when the page has no Pixel cookies', () => {
   const { frame, posted, dispatch } = run(embedSnippet({ baseUrl: BASE, slug: 'abc123' }), '', 'x=%E0%A4%A');
   dispatch({ source: frame.contentWindow, origin: BASE, data: { type: 'openflow-meta-cookies-request', nonce: 'n2' } });
   assert.deepEqual(posted[0].data, { type: 'openflow-meta-cookies', nonce: 'n2', fbp: '', fbc: '' });
+});
+
+test("keeps parameters already on the iframe's own src", () => {
+  const snippet = embedSnippet({ baseUrl: BASE, slug: 'abc123' });
+  const script = snippet.split('<script>')[1].split('</script>')[0];
+  const frame = { src: `${BASE}/embed/abc123?service=lead-systems`, style: {}, contentWindow: {} };
+  const window = { location: { search: '?utm_source=google' }, addEventListener: () => {} };
+  const document = { cookie: '', getElementById: () => frame };
+  new Function('window', 'document', 'URLSearchParams', 'URL', script)(window, document, URLSearchParams, URL);
+  assert.deepEqual(Object.fromEntries(new URL(frame.src).searchParams), { service: 'lead-systems', utm_source: 'google' });
+});
+
+test('forwards the parameters of questions that prefill from the URL', () => {
+  const steps = [
+    { id: 'a', key: 'service', type: 'select', options: ['Lead Systems'], urlPrefill: { enabled: true, skip: true } },
+    { id: 'b', key: 'budget', type: 'select', options: ['Low'] },
+    { id: 'c', key: 'name', type: 'text', urlPrefill: { enabled: true } },
+  ];
+  assert.deepEqual(prefillParamKeys(steps), ['service']);
+  const { frame } = run(embedSnippet({ baseUrl: BASE, slug: 'abc123', prefillKeys: prefillParamKeys(steps) }),
+    '?service=lead-systems&budget=low&gclid=G');
+  assert.deepEqual(Object.fromEntries(new URL(frame.src).searchParams), { gclid: 'G', service: 'lead-systems' });
 });
