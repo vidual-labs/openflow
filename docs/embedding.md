@@ -17,9 +17,10 @@ form. Copy them from there.
   var frame = document.getElementById('openflow-FORM_SLUG');
   // Hand this page's campaign parameters (UTMs, ad click IDs) to the form.
   var keys = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'gclid', 'gbraid', 'wbraid', 'fbclid'];
-  var page = new URLSearchParams(window.location.search), pass = new URLSearchParams();
-  keys.forEach(function (k) { var v = page.get(k); if (v) pass.set(k, v); });
-  if (frame && pass.toString()) frame.src = frame.src.split('?')[0] + '?' + pass.toString();
+  var page = new URLSearchParams(window.location.search), pass = new URLSearchParams(), n = 0;
+  if (frame) pass = new URLSearchParams(frame.src.split('?')[1] || '');
+  keys.forEach(function (k) { var v = page.get(k); if (v) { pass.set(k, v); n++; } });
+  if (frame && n) frame.src = frame.src.split('?')[0] + '?' + pass.toString();
   // Answer the form's request for this page's Meta Pixel cookies (at submit, after consent).
   window.addEventListener('message', function (e) {
     if (!frame || e.source !== frame.contentWindow || !e.data || e.data.type !== 'openflow-meta-cookies-request') return;
@@ -59,6 +60,32 @@ works, just without the campaign data (the form waits about 0.3 s for an
 answer at submit, then sends without the cookies). The WordPress plugin does
 the same on its own (since plugin 1.1.0; the Pixel cookies since 1.2.0).
 
+### Prefilling answers from the URL
+
+A choice question (Single Choice, Multiple Choice, Image Select, Yes/No) with
+**Prefill from URL parameter** ticked takes its answer from a query parameter
+named after its **field key**:
+
+```
+https://your-domain.com/f/FORM_SLUG?service=lead-systems
+https://your-domain.com/embed/FORM_SLUG?service=lead-systems
+```
+
+- The value is matched to an option's value or label, ignoring case, spaces,
+  dashes and underscores: `lead-systems`, `Lead Systems` and `LEAD_SYSTEMS`
+  all pick the option "Lead Systems". Multiple Choice takes a comma-separated
+  list (all entries must match); Yes/No takes `yes`/`no` (`ja`/`nein`,
+  `true`/`false`).
+- With **Skip this question when the link answers it** (the default) the step
+  is not shown at all; otherwise it shows with the option already picked. The
+  answer is submitted like any other and conditional logic sees it.
+- A value that names no option is ignored, and the question is asked as usual.
+
+For an embedded form, the embed code from the Embed tab forwards these
+parameters from the host page too (`host.example/page?service=lead-systems`),
+next to the campaign parameters; copy it again after turning prefill on for a
+question. A parameter written straight into the iframe's `src` is kept as well.
+
 ## iFrame with Auto-Resize
 
 ```html
@@ -71,9 +98,10 @@ the same on its own (since plugin 1.1.0; the Pixel cookies since 1.2.0).
   var frame = document.getElementById('openflow-FORM_SLUG');
   // Hand this page's campaign parameters (UTMs, ad click IDs) to the form.
   var keys = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'gclid', 'gbraid', 'wbraid', 'fbclid'];
-  var page = new URLSearchParams(window.location.search), pass = new URLSearchParams();
-  keys.forEach(function (k) { var v = page.get(k); if (v) pass.set(k, v); });
-  if (frame && pass.toString()) frame.src = frame.src.split('?')[0] + '?' + pass.toString();
+  var page = new URLSearchParams(window.location.search), pass = new URLSearchParams(), n = 0;
+  if (frame) pass = new URLSearchParams(frame.src.split('?')[1] || '');
+  keys.forEach(function (k) { var v = page.get(k); if (v) { pass.set(k, v); n++; } });
+  if (frame && n) frame.src = frame.src.split('?')[0] + '?' + pass.toString();
   // Answer the form's request for this page's Meta Pixel cookies (at submit, after consent).
   window.addEventListener('message', function (e) {
     if (!frame || e.source !== frame.contentWindow || !e.data || e.data.type !== 'openflow-meta-cookies-request') return;

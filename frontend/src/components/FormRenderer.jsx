@@ -6,6 +6,7 @@ import { flattenFields } from '../utils/steps';
 import { fieldIdResolver } from '../utils/fieldKeys';
 import { isSafeUrl, safeUrl } from '../utils/safeUrl';
 import { autofillToken } from '../autofill';
+import { urlPrefillAnswers, isStepSkippedByUrl } from '../urlPrefill';
 import { readStorage, writeStorage } from '../utils/storage';
 
 const LocaleContext = createContext(LOCALES.en);
@@ -275,9 +276,19 @@ export function toRgbTriplet(hex, fallback = '45, 52, 54') {
 // collide with a nanoid field id, and its answer lives outside `answers`.
 export const CONSENT_STEP_ID = '__consent__';
 
+// The page's own query string (/f/<slug>?service=… or /embed/<slug>?service=…),
+// read once when the form mounts.
+function pageSearch() {
+  return typeof window !== 'undefined' ? window.location.search : '';
+}
+
 export default function FormRenderer({ form, onSubmit, embedded = false }) {
   const [currentStep, setCurrentStep] = useState(0);
-  const [answers, setAnswers] = useState(() => initialAnswers(form.steps));
+  // Choice questions answered by the link the visitor came in on (urlPrefill.js):
+  // their answers are seeded like any other, and the steps that asked to be
+  // skipped are left out of the flow for good — Back never reaches them either.
+  const [urlPrefill] = useState(() => urlPrefillAnswers(form.steps, pageSearch()));
+  const [answers, setAnswers] = useState(() => ({ ...initialAnswers(form.steps), ...urlPrefill.answers }));
   const [consentGiven, setConsentGiven] = useState(false);
   // Inline consent is a two-press flow: the first Enter confirms the last answer,
   // the second one agrees. This marks that the first has happened, so the consent
@@ -345,12 +356,19 @@ export default function FormRenderer({ form, onSubmit, embedded = false }) {
     return visible;
   });
 
+  // A step answered from the URL that asked to be skipped still counts as seen
+  // (its answer is submitted and feeds conditions), it just isn't shown.
+  // A form whose every question came in on the link still shows them: there has
+  // to be something to submit from.
+  const unskipped = questionSteps.filter(s => !isStepSkippedByUrl(s, urlPrefill.skipFieldIds));
+  const shownQuestionSteps = unskipped.length ? unskipped : questionSteps;
+
   // In "own step" mode the consent gets a step of its own at the end of the flow.
   // Inline mode keeps it on the last question step instead, so answering the last
   // field and agreeing happen on one page.
   const steps = consentAsStep
-    ? [...questionSteps, { id: CONSENT_STEP_ID, type: CONSENT_STEP_ID, question: endScreen.consentHeadline || locale.consentStepQuestion }]
-    : questionSteps;
+    ? [...shownQuestionSteps, { id: CONSENT_STEP_ID, type: CONSENT_STEP_ID, question: endScreen.consentHeadline || locale.consentStepQuestion }]
+    : shownQuestionSteps;
 
   const progress = steps.length > 0 ? ((currentStep + 1) / steps.length) * 100 : 0;
   const step = steps[currentStep];

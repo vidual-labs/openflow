@@ -13,6 +13,7 @@ Everything OpenFlow does, grouped. The [README](../README.md) has the short vers
 - **Number Stepper** — Large +/− buttons with a configurable step size and an optional prefilled start value, for quantity questions where 0 or 1 is an unlikely answer
 - **Inline Date Picker** — An always-visible calendar per date step, set to either a single day or a date range (from – to), with selectable-window limits and localized month/weekday names
 - **Conditional Logic** — Show/hide steps based on previous answers (equals, contains, is set, etc.)
+- **Prefill from the link** — Choice questions (Single/Multiple Choice, Image Select, Yes/No) can opt in to take their answer from the URL (`?<field key>=<option>`, e.g. `/f/<slug>?service=lead-systems`) and skip the step; a value that matches no option is ignored. See [Embedding](embedding.md#prefilling-answers-from-the-url)
 - **Combined Steps** — Merge two adjacent questions onto one screen (e.g. email + phone), optionally requiring just one of them to be answered; reorder the questions inside with ↑ / ↓
 - **Flat-Rate Pricing Filter** — On a choice step, hide budget options that can't cover a rate × quantity answered earlier, so nobody picks an impossible budget
 - **Smart Defaults** — Selecting a field type auto-fills question, label, and placeholder
