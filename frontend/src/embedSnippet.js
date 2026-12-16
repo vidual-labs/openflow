@@ -5,7 +5,8 @@
 // the Google Ads / Meta conversion uploads would skip every embedded lead. The
 // snippet's script copies those parameters from the host page onto the
 // iframe's URL, where the form captures them exactly like on /f/<slug> (only
-// after cookie consent, when the form asks for it).
+// after cookie consent, when the form asks for it). It also answers the form's
+// request for the page's Meta Pixel cookies at submit time.
 //
 // Keep FORWARDED_PARAMS in step with what clickIds.js#captureTracking reads,
 // and the script with docs/embedding.md and the WordPress plugin
@@ -25,6 +26,24 @@ function forwardScript(frameId) {
   if (frame && pass.toString()) frame.src = frame.src.split('?')[0] + '?' + pass.toString();`;
 }
 
+// At submit time, after its cookie consent, the form asks for this page's Meta
+// Pixel cookies (_fbp/_fbc): the Pixel runs here, and the iframe can't read
+// them (clickIds.js#requestHostMetaCookies). Only the form's own frame gets an
+// answer, and only at the form's origin, so a frame navigated elsewhere can't.
+function metaCookiesScript() {
+  return `  // Answer the form's request for this page's Meta Pixel cookies (at submit, after consent).
+  window.addEventListener('message', function (e) {
+    if (!frame || e.source !== frame.contentWindow || !e.data || e.data.type !== 'openflow-meta-cookies-request') return;
+    var origin = new URL(frame.src).origin;
+    if (e.origin !== origin) return;
+    function cookie(n) {
+      var m = document.cookie.match(new RegExp('(?:^|; )' + n + '=([^;]*)'));
+      try { return m ? decodeURIComponent(m[1]) : ''; } catch (err) { return ''; }
+    }
+    frame.contentWindow.postMessage({ type: 'openflow-meta-cookies', nonce: e.data.nonce, fbp: cookie('_fbp'), fbc: cookie('_fbc') }, origin);
+  });`;
+}
+
 function resizeScript() {
   return `  // Only the form's own frame may resize it, and only to a sane height.
   window.addEventListener('message', function (e) {
@@ -37,6 +56,8 @@ function resizeScript() {
 export function embedSnippet({ baseUrl, slug, autoResize = false }) {
   const frameId = `openflow-${slug}`;
   const iframe = `<iframe id="${frameId}" src="${baseUrl}/embed/${slug}" width="100%" height="600" frameborder="0" style="border:none;border-radius:12px;"></iframe>`;
-  const body = autoResize ? `${forwardScript(frameId)}\n${resizeScript()}` : forwardScript(frameId);
+  const parts = [forwardScript(frameId), metaCookiesScript()];
+  if (autoResize) parts.push(resizeScript());
+  const body = parts.join('\n');
   return `${iframe}\n<script>\n(function () {\n${body}\n})();\n</script>`;
 }

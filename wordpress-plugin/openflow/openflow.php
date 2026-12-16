@@ -3,7 +3,7 @@
  * Plugin Name: OpenFlow Form Embed
  * Plugin URI: https://github.com/vidual-labs/openflow
  * Description: Embed OpenFlow lead generation forms via shortcode or WPBakery element. Connect to your self-hosted OpenFlow instance.
- * Version: 1.1.0
+ * Version: 1.2.0
  * Author: OpenFlow
  * License: GPL-3.0-or-later
  * License URI: https://www.gnu.org/licenses/gpl-3.0.html
@@ -12,7 +12,7 @@
 
 if (!defined('ABSPATH')) exit;
 
-define('OPENFLOW_VERSION', '1.1.0');
+define('OPENFLOW_VERSION', '1.2.0');
 define('OPENFLOW_PLUGIN_DIR', plugin_dir_path(__FILE__));
 define('OPENFLOW_PLUGIN_URL', plugin_dir_url(__FILE__));
 
@@ -167,7 +167,14 @@ function openflow_generate_embed_html(array $atts, string $server_url): string
         . 'var k=["utm_source","utm_medium","utm_campaign","utm_term","utm_content","gclid","gbraid","wbraid","fbclid"];'
         . 'var q=new URLSearchParams(window.location.search),p=new URLSearchParams();'
         . 'k.forEach(function(n){var v=q.get(n);if(v)p.set(n,v);});'
-        . 'if(f&&p.toString())f.src=f.src.split("?")[0]+"?"+p.toString();';
+        . 'if(f&&p.toString())f.src=f.src.split("?")[0]+"?"+p.toString();'
+        // At submit (after its cookie consent) the form asks for this page's
+        // Meta Pixel cookies (_fbp/_fbc), which the iframe can't read. Answer
+        // only the form's own frame, and only at the form's origin.
+        . 'window.addEventListener("message",function(e){if(!f||e.source!==f.contentWindow||!e.data||e.data.type!=="openflow-meta-cookies-request")return;'
+        . 'var o=new URL(f.src).origin;if(e.origin!==o)return;'
+        . 'function c(n){var m=document.cookie.match(new RegExp("(?:^|; )"+n+"=([^;]*)"));try{return m?decodeURIComponent(m[1]):"";}catch(x){return "";}}'
+        . 'f.contentWindow.postMessage({type:"openflow-meta-cookies",nonce:e.data.nonce,fbp:c("_fbp"),fbc:c("_fbc")},o);});';
     if ($autoresize) {
         $script .= 'window.addEventListener("message",function(e){if(!f||e.source!==f.contentWindow||!e.data||e.data.type!=="openflow-resize")return;var h=parseInt(e.data.height,10);if(h>0&&h<20000)f.style.height=h+"px";});';
     }

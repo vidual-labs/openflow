@@ -2,6 +2,24 @@
 
 All notable changes to OpenFlow are documented in this file.
 
+## [0.55.0] - 2026-12-15
+
+### Added
+- **Embedded forms get the host page's Meta Pixel cookies.** A Meta Pixel on
+  the landing page keeps `_fbp`/`_fbc` there, where the form's iframe can't
+  read them, so the Conversions API matched embedded leads without them. When
+  the form is submitted, and only once its cookie consent allows it, it now
+  asks the page for them; the embed code answers only the form's own frame,
+  only at the form's origin, and the values never appear in a URL. An embed
+  code without the answer (older ones, a bare iframe) costs at most a 0.3 s
+  wait at submit. Form side `clickIds.js#requestHostMetaCookies`, answer in
+  `embedSnippet.js`, both tested; documented in `docs/embedding.md`.
+- **WordPress plugin 1.2.0** answers the same request.
+
+### Note
+- Replace embed codes copied before 0.55 with the new one from the Embed tab
+  to get the Pixel cookies.
+
 ## [0.54.0] - 2026-12-15
 
 ### Added

@@ -8,17 +8,23 @@ import { UTM_KEYS } from '../src/clickIds.js';
 
 const BASE = 'https://forms.example.com';
 
-function run(snippet, pageSearch) {
+function run(snippet, pageSearch, cookie = '') {
   const script = snippet.split('<script>')[1].split('</script>')[0];
-  const frame = { src: `${BASE}/embed/abc123`, style: {}, contentWindow: {} };
+  const posted = [];
+  const frame = {
+    src: `${BASE}/embed/abc123`,
+    style: {},
+    contentWindow: { postMessage: (data, targetOrigin) => posted.push({ data, targetOrigin }) },
+  };
   const listeners = [];
   const window = {
     location: { search: pageSearch },
     addEventListener: (type, fn) => listeners.push({ type, fn }),
   };
-  const document = { getElementById: (id) => (id === 'openflow-abc123' ? frame : null) };
-  new Function('window', 'document', 'URLSearchParams', script)(window, document, URLSearchParams);
-  return { frame, listeners };
+  const document = { cookie, getElementById: (id) => (id === 'openflow-abc123' ? frame : null) };
+  new Function('window', 'document', 'URLSearchParams', 'URL', script)(window, document, URLSearchParams, URL);
+  const dispatch = (event) => listeners.filter(l => l.type === 'message').forEach(l => l.fn(event));
+  return { frame, listeners, posted, dispatch };
 }
 
 test('forwards the UTMs and ad click IDs of the host page', () => {
@@ -43,11 +49,34 @@ test('forwards exactly what the form captures', () => {
 test('the auto-resize variant also forwards, and resizes only from its own frame', () => {
   const { frame, listeners } = run(embedSnippet({ baseUrl: BASE, slug: 'abc123', autoResize: true }), '?gbraid=G1');
   assert.equal(new URL(frame.src).searchParams.get('gbraid'), 'G1');
-  const onMessage = listeners.find(l => l.type === 'message').fn;
+  const onMessage = (e) => listeners.filter(l => l.type === 'message').forEach(l => l.fn(e));
   onMessage({ source: {}, data: { type: 'openflow-resize', height: 999 } });
   assert.equal(frame.style.height, undefined);
   onMessage({ source: frame.contentWindow, data: { type: 'openflow-resize', height: '812' } });
   assert.equal(frame.style.height, '812px');
   onMessage({ source: frame.contentWindow, data: { type: 'openflow-resize', height: 'x' } });
   assert.equal(frame.style.height, '812px');
+});
+
+test("answers the form's request with this page's Meta Pixel cookies, only to its own frame and origin", () => {
+  for (const autoResize of [false, true]) {
+    const { frame, posted, dispatch } = run(embedSnippet({ baseUrl: BASE, slug: 'abc123', autoResize }), '',
+      'other=1; _fbp=fb.1.1700000000000.123456789; _fbc=fb.1.1700000000001.AbC%2DdEf');
+    const request = { type: 'openflow-meta-cookies-request', nonce: 'n1' };
+    dispatch({ source: {}, origin: BASE, data: request });              // another frame
+    dispatch({ source: frame.contentWindow, origin: 'https://evil.example', data: request }); // navigated away
+    dispatch({ source: frame.contentWindow, origin: BASE, data: { type: 'something-else' } });
+    assert.equal(posted.length, 0);
+    dispatch({ source: frame.contentWindow, origin: BASE, data: request });
+    assert.deepEqual(posted, [{
+      data: { type: 'openflow-meta-cookies', nonce: 'n1', fbp: 'fb.1.1700000000000.123456789', fbc: 'fb.1.1700000000001.AbC-dEf' },
+      targetOrigin: BASE,
+    }]);
+  }
+});
+
+test('answers with empty values when the page has no Pixel cookies', () => {
+  const { frame, posted, dispatch } = run(embedSnippet({ baseUrl: BASE, slug: 'abc123' }), '', 'x=%E0%A4%A');
+  dispatch({ source: frame.contentWindow, origin: BASE, data: { type: 'openflow-meta-cookies-request', nonce: 'n2' } });
+  assert.deepEqual(posted[0].data, { type: 'openflow-meta-cookies', nonce: 'n2', fbp: '', fbc: '' });
 });

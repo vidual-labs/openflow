@@ -20,6 +20,17 @@ form. Copy them from there.
   var page = new URLSearchParams(window.location.search), pass = new URLSearchParams();
   keys.forEach(function (k) { var v = page.get(k); if (v) pass.set(k, v); });
   if (frame && pass.toString()) frame.src = frame.src.split('?')[0] + '?' + pass.toString();
+  // Answer the form's request for this page's Meta Pixel cookies (at submit, after consent).
+  window.addEventListener('message', function (e) {
+    if (!frame || e.source !== frame.contentWindow || !e.data || e.data.type !== 'openflow-meta-cookies-request') return;
+    var origin = new URL(frame.src).origin;
+    if (e.origin !== origin) return;
+    function cookie(n) {
+      var m = document.cookie.match(new RegExp('(?:^|; )' + n + '=([^;]*)'));
+      try { return m ? decodeURIComponent(m[1]) : ''; } catch (err) { return ''; }
+    }
+    frame.contentWindow.postMessage({ type: 'openflow-meta-cookies', nonce: e.data.nonce, fbp: cookie('_fbp'), fbc: cookie('_fbc') }, origin);
+  });
 })();
 </script>
 ```
@@ -35,9 +46,18 @@ URL is passed on), and only when the page has one, so an ordinary visit loads
 the form once. The form then treats them as on its own link: it captures them
 only after cookie consent when the form asks for consent.
 
+The script also hands the form the **Meta Pixel cookies** (`_fbp`/`_fbc`) of
+the page, which the iframe can't read: a Pixel on your landing page sets them
+there, not inside the frame. Only when the form is submitted, and only once
+its cookie consent allows it, the form asks the page for them; the script
+answers the form's own frame only, at the form's origin, and the cookies never
+appear in a URL. The [Meta Conversions API](integrations/meta-conversion-api.md)
+integration then matches the lead with them.
+
 Keep the script right after the iframe. A plain `<iframe>` without it still
-works, just without the campaign data. The WordPress plugin does the same on
-its own (since plugin 1.1.0).
+works, just without the campaign data (the form waits about 0.3 s for an
+answer at submit, then sends without the cookies). The WordPress plugin does
+the same on its own (since plugin 1.1.0; the Pixel cookies since 1.2.0).
 
 ## iFrame with Auto-Resize
 
@@ -54,6 +74,17 @@ its own (since plugin 1.1.0).
   var page = new URLSearchParams(window.location.search), pass = new URLSearchParams();
   keys.forEach(function (k) { var v = page.get(k); if (v) pass.set(k, v); });
   if (frame && pass.toString()) frame.src = frame.src.split('?')[0] + '?' + pass.toString();
+  // Answer the form's request for this page's Meta Pixel cookies (at submit, after consent).
+  window.addEventListener('message', function (e) {
+    if (!frame || e.source !== frame.contentWindow || !e.data || e.data.type !== 'openflow-meta-cookies-request') return;
+    var origin = new URL(frame.src).origin;
+    if (e.origin !== origin) return;
+    function cookie(n) {
+      var m = document.cookie.match(new RegExp('(?:^|; )' + n + '=([^;]*)'));
+      try { return m ? decodeURIComponent(m[1]) : ''; } catch (err) { return ''; }
+    }
+    frame.contentWindow.postMessage({ type: 'openflow-meta-cookies', nonce: e.data.nonce, fbp: cookie('_fbp'), fbc: cookie('_fbc') }, origin);
+  });
   // Only the form's own frame may resize it, and only to a sane height.
   window.addEventListener('message', function (e) {
     if (!frame || e.source !== frame.contentWindow || !e.data || e.data.type !== 'openflow-resize') return;
