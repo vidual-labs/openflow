@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **OpenFlow** is a source-available (PolyForm Noncommercial; the WordPress plugin stays GPL), self-hosted form builder for lead generation. It's a Typeform/Heyflow alternative with a multi-step form builder, conditional logic, integrations (webhooks, email, Google Sheets, Google Ads, Meta Conversions API), analytics, and a WordPress plugin. Planned work lives in `ROADMAP.md` (including the shared cross-repo contract with lodgely).
 
-**Current Version**: 0.56.0 (see CHANGELOG.md; the README version badge reads `backend/package.json` via shields.io)
+**Current Version**: 0.56.2 (see CHANGELOG.md; the README version badge reads `backend/package.json` via shields.io)
 
 ## Architecture
 
@@ -74,7 +74,7 @@ OpenFlow is a **full-stack application** with three main components:
 - **Location**: `wordpress-plugin/openflow/`
 - **Features**: Shortcode `[openflow]`, WPBakery element, Gutenberg block
 - **Key Files**: `openflow.php`, `block.js`, `readme.txt`
-- **Campaign parameters**: the embed HTML forwards the page's UTMs / ad click IDs to the iframe in the browser (never from `$_GET`: page caches would freeze it), same list as `frontend/src/embedSnippet.js`
+- **Campaign parameters**: the embed HTML forwards the page's UTMs / ad click IDs to the iframe in the browser (never from `$_GET`: page caches would freeze it), same list as `frontend/src/embedSnippet.js`. Since 1.3.0 also the form's URL-prefill keys (`openflow_prefill_keys`: read server-side from `GET /api/public/form/:slug`, cached in a transient for 10 min, 1 min after a failure; mirrors `embedSnippet.js#prefillParamKeys`) — so that endpoint's `steps[].key` / `urlPrefill` shape is a contract with the plugin
 - **Versioning**: The plugin carries its **own** version (`OPENFLOW_VERSION` in `openflow.php` + the `Stable tag` in `readme.txt`), independent of the app version
 
 ### Infrastructure
