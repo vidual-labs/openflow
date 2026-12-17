@@ -3,7 +3,7 @@
  * Plugin Name: OpenFlow Form Embed
  * Plugin URI: https://github.com/vidual-labs/openflow
  * Description: Embed OpenFlow lead generation forms via shortcode or WPBakery element. Connect to your self-hosted OpenFlow instance.
- * Version: 1.2.0
+ * Version: 1.3.0
  * Author: OpenFlow
  * License: GPL-3.0-or-later
  * License URI: https://www.gnu.org/licenses/gpl-3.0.html
@@ -12,7 +12,7 @@
 
 if (!defined('ABSPATH')) exit;
 
-define('OPENFLOW_VERSION', '1.2.0');
+define('OPENFLOW_VERSION', '1.3.0');
 define('OPENFLOW_PLUGIN_DIR', plugin_dir_path(__FILE__));
 define('OPENFLOW_PLUGIN_URL', plugin_dir_url(__FILE__));
 
@@ -137,6 +137,56 @@ function openflow_shortcode_handler(array $atts): string
     return openflow_generate_embed_html($atts, $server_url);
 }
 
+// Keys of the form's questions that take their answer from the page URL
+// ("Prefill from URL parameter" in the OpenFlow editor, e.g. ?service=…), so
+// the embed can pass those on like the campaign parameters. Read from the
+// form's public endpoint and cached for 10 minutes (1 minute after a failure,
+// which then forwards only the campaign parameters). The answer depends on the
+// form, not the visitor, so a page cache holding it is harmless. Mirrors the
+// app's frontend/src/embedSnippet.js#prefillParamKeys.
+function openflow_prefill_keys(string $server_url, string $slug): array
+{
+    $cache_key = 'openflow_prefill_' . md5($server_url . '|' . $slug);
+    $cached = get_transient($cache_key);
+    if (is_array($cached)) {
+        return $cached;
+    }
+
+    $keys = [];
+    $response = wp_remote_get($server_url . '/api/public/form/' . rawurlencode($slug), [
+        'timeout' => 3,
+        'headers' => ['Accept' => 'application/json'],
+    ]);
+    $ok = !is_wp_error($response) && (int) wp_remote_retrieve_response_code($response) === 200;
+    if ($ok) {
+        $body = json_decode(wp_remote_retrieve_body($response), true);
+        $steps = (is_array($body) && isset($body['form']['steps']) && is_array($body['form']['steps'])) ? $body['form']['steps'] : [];
+        $fields = [];
+        foreach ($steps as $step) {
+            if (!is_array($step)) continue;
+            if (($step['type'] ?? '') === 'group' && isset($step['fields']) && is_array($step['fields'])) {
+                foreach ($step['fields'] as $field) {
+                    if (is_array($field)) $fields[] = $field;
+                }
+            } else {
+                $fields[] = $step;
+            }
+        }
+        foreach ($fields as $field) {
+            $key = isset($field['key']) && is_string($field['key']) ? $field['key'] : '';
+            if (empty($field['urlPrefill']['enabled'])
+                || !in_array($field['type'] ?? '', ['select', 'multi-select', 'image-select', 'yes-no'], true)
+                || !preg_match('/^[a-z][a-z0-9_]{0,39}$/', $key)) {
+                continue;
+            }
+            $keys[] = $key;
+        }
+        $keys = array_values(array_unique($keys));
+    }
+    set_transient($cache_key, $keys, $ok ? 10 * MINUTE_IN_SECONDS : MINUTE_IN_SECONDS);
+    return $keys;
+}
+
 function openflow_generate_embed_html(array $atts, string $server_url): string
 {
     // OpenFlow slugs are lowercase letters, digits and hyphens; anything else
@@ -161,13 +211,16 @@ function openflow_generate_embed_html(array $atts, string $server_url): string
     // see this page's campaign parameters. Copy the UTMs and ad click IDs from
     // the page URL onto the iframe in the browser (not from $_GET here, which
     // a page cache would freeze for every visitor); the form captures them
-    // after cookie consent, as on its own page. Keep the list in step with
-    // the app's frontend/src/embedSnippet.js.
+    // after cookie consent, as on its own page. The keys of questions that
+    // prefill from the URL go along too (?service=…). Keep the list in step
+    // with the app's frontend/src/embedSnippet.js.
+    $forward = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'gclid', 'gbraid', 'wbraid', 'fbclid'];
+    $forward = array_values(array_unique(array_merge($forward, openflow_prefill_keys($server_url, $slug))));
     $script = 'var f=document.getElementById(%1$s);'
-        . 'var k=["utm_source","utm_medium","utm_campaign","utm_term","utm_content","gclid","gbraid","wbraid","fbclid"];'
-        . 'var q=new URLSearchParams(window.location.search),p=new URLSearchParams();'
-        . 'k.forEach(function(n){var v=q.get(n);if(v)p.set(n,v);});'
-        . 'if(f&&p.toString())f.src=f.src.split("?")[0]+"?"+p.toString();'
+        . 'var k=%2$s;'
+        . 'var q=new URLSearchParams(window.location.search),p=new URLSearchParams(f?f.src.split("?")[1]||"":""),n=0;'
+        . 'k.forEach(function(x){var v=q.get(x);if(v){p.set(x,v);n++;}});'
+        . 'if(f&&n)f.src=f.src.split("?")[0]+"?"+p.toString();'
         // At submit (after its cookie consent) the form asks for this page's
         // Meta Pixel cookies (_fbp/_fbc), which the iframe can't read. Answer
         // only the form's own frame, and only at the form's origin.
@@ -178,7 +231,7 @@ function openflow_generate_embed_html(array $atts, string $server_url): string
     if ($autoresize) {
         $script .= 'window.addEventListener("message",function(e){if(!f||e.source!==f.contentWindow||!e.data||e.data.type!=="openflow-resize")return;var h=parseInt(e.data.height,10);if(h>0&&h<20000)f.style.height=h+"px";});';
     }
-    $iframe .= '<script>(function(){' . sprintf($script, wp_json_encode($id)) . '})();</script>';
+    $iframe .= '<script>(function(){' . sprintf($script, wp_json_encode($id), wp_json_encode($forward)) . '})();</script>';
 
     return $iframe;
 }

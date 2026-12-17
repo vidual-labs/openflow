@@ -58,7 +58,8 @@ integration then matches the lead with them.
 Keep the script right after the iframe. A plain `<iframe>` without it still
 works, just without the campaign data (the form waits about 0.3 s for an
 answer at submit, then sends without the cookies). The WordPress plugin does
-the same on its own (since plugin 1.1.0; the Pixel cookies since 1.2.0).
+the same on its own (since plugin 1.1.0; the Pixel cookies since 1.2.0; the
+prefill parameters below since 1.3.0).
 
 ### Prefilling answers from the URL
 
@@ -85,6 +86,11 @@ For an embedded form, the embed code from the Embed tab forwards these
 parameters from the host page too (`host.example/page?service=lead-systems`),
 next to the campaign parameters; copy it again after turning prefill on for a
 question. A parameter written straight into the iframe's `src` is kept as well.
+The WordPress plugin (1.3.0+) finds these parameters on its own: it reads the
+form from your OpenFlow server's public form endpoint and caches the answer
+for 10 minutes, so a question you switch to prefilling reaches WordPress pages
+within that time. If the server can't be reached, the plugin passes on only the
+campaign parameters until it can.
 
 ## iFrame with Auto-Resize
 
@@ -139,7 +145,10 @@ Meta Pixel `Lead` with `eventID: e.data.eventId` (see
 [openflow slug="your-form-slug" height="600" autoresize="true"]
 ```
 
-Also available as a **WPBakery element** and **Gutenberg block**.
+Also available as a **WPBakery element** and **Gutenberg block**. The plugin
+passes the page's campaign parameters and the form's
+[prefill parameters](#prefilling-answers-from-the-url) on to the form, like the
+embed code above.
 
 ## Custom URL Slug
 

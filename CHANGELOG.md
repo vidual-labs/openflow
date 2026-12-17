@@ -2,6 +2,17 @@
 
 All notable changes to OpenFlow are documented in this file.
 
+## [0.56.1] - 2026-12-17
+
+### Added
+- **WordPress plugin 1.3.0** passes the form's URL-prefill parameters on, like
+  the Embed tab's code: a WordPress page at `/contact/?service=lead-systems`
+  answers the embedded form's `service` question. The plugin reads which
+  parameters those are from `GET /api/public/form/:slug` (server-side, cached
+  for 10 minutes) and falls back to the campaign parameters alone when the
+  OpenFlow server can't be reached. It also keeps any query already on the
+  iframe's URL, as the embed code does since 0.56.0. No app change.
+
 ## [0.56.0] - 2026-12-16
 
 ### Added

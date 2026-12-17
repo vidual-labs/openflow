@@ -1,6 +1,6 @@
 {
   "name": "openflow-backend",
-  "version": "0.56.0",
+  "version": "0.56.1",
   "license": "PolyForm-Noncommercial-1.0.0",
   "description": "OpenFlow - Form builder backend",
   "main": "src/index.js",
