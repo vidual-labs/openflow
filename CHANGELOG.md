@@ -2,6 +2,14 @@
 
 All notable changes to OpenFlow are documented in this file.
 
+## [0.56.2] - 2026-12-17
+
+### Security
+- Frontend build tooling: Vite 6.4.5 → 6.4.6 (GHSA-p4f5-76q4-ffq7, remote code
+  execution through a network-exposed dev server; only `npm run dev` was
+  affected, not the built app) and semver 6.3.1 → 6.3.2 (GHSA-rfgr-cjwv-66j6).
+  Lockfile only; the CI audit job is green again.
+
 ## [0.56.1] - 2026-12-17
 
 ### Added
