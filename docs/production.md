@@ -29,6 +29,10 @@ API. OpenFlow logs `trust_proxy_not_configured` once when it sees an
 it via `OPENFLOW_PRIMARY_HOST`. Don't set it when OpenFlow is reachable
 directly — any client could then pick its own IP.
 
+If the proxy or tunnel runs on the same host, also set
+`HOST_PORT=127.0.0.1:3000`. A bare port is published on every network
+interface, so visitors could go around the proxy.
+
 ## Secure defaults
 
 - No password or secret ships with OpenFlow. `ENCRYPTION_KEY` is generated

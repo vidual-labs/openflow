@@ -2,7 +2,7 @@
 
 # Development
 
-Requires **Node.js 20+** (the Docker image and CI use Node 20).
+Requires **Node.js 22+** (the Docker image and CI use Node 24).
 
 ```bash
 # Start backend

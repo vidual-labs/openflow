@@ -2,6 +2,21 @@
 
 All notable changes to OpenFlow are documented in this file.
 
+## [0.57.0] - 2026-12-29
+
+### Security
+- The Docker image and CI run on Node 24 (Node 20 no longer gets updates).
+  Local development needs Node 22 or newer.
+- `.dockerignore` added: a locally built image no longer picks up a local
+  `node_modules`, `.env`, database or encryption key.
+- The image installs exactly the versions in the lockfiles (`npm ci`).
+- semver updated (GHSA-rfgr-cjwv-66j6).
+- The opencode workflow only runs for people with access to the repository.
+
+### Changed
+- `.env.example` and the docs explain `HOST_PORT=127.0.0.1:3000`, which keeps
+  the port off the network when a proxy or tunnel runs on the same host.
+
 ## [0.56.2] - 2026-12-17
 
 ### Security
