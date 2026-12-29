@@ -1,0 +1,10 @@
+# Keep local installs, data and secrets out of the image. Without this,
+# `COPY backend/` would overwrite the freshly built node_modules and pack a
+# local database and its encryption key into the image.
+.git
+**/node_modules
+**/.env
+**/.env.*
+backend/data/*
+backups
+frontend/dist

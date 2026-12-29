@@ -67,7 +67,7 @@ Environment variables (in `.env` or docker-compose):
 | `ADMIN_PASSWORD` | *(none — auto-generated)* | 🔑 Admin password (only on first start). If unset, a random one is generated and printed to the log once |
 | `DB_PATH` | `/app/data/openflow.db` (from `docker-compose.yml`; otherwise `backend/data/openflow.db`) | 💾 SQLite database path |
 | `PORT` | `3000` | 🌐 Port the app listens on *inside* the container |
-| `HOST_PORT` | `3000` | 🌐 Host-side port `docker-compose.yml` publishes (set this instead of editing `docker-compose.yml` directly, so `git pull` never conflicts with a local port change) |
+| `HOST_PORT` | `3000` | 🌐 Host-side port `docker-compose.yml` publishes (set this instead of editing `docker-compose.yml` directly, so `git pull` never conflicts with a local port change). `127.0.0.1:3000` publishes it on this machine only; use that behind a proxy or tunnel on the same host |
 | `CORS_ORIGINS` | *(empty)* | 🌍 Comma-separated extra origins allowed to call the API. Same-origin requests are always allowed, so this is only needed when the admin UI is served from a different host than the API |
 | `OPENFLOW_PRIMARY_HOST` | *(empty)* | 🌐 Apex host for [custom subdomains](subdomains.md). Also implicitly allowed as a CORS origin, and implies `TRUST_PROXY=1` |
 | `TRUST_PROXY` | *(empty = off)* | 🔀 Set when OpenFlow runs behind a reverse proxy: a hop count (`1` = one proxy in front), `true`, or a comma-separated list of proxy IPs/CIDRs. Without it every visitor shares the proxy's IP — one rate-limit bucket for everybody and the proxy's address stored as the submitter IP |
